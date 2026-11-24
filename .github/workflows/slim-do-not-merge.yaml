@@ -1,0 +1,27 @@
+name: slim-do-not-merge
+
+# Two kinds of pull request are there to be read and never merged on GitHub (README.md):
+#   `slim` -> `bun-vX.Y.Z`   the permanent draft PR: the whole patch set against the upstream tag it sits on. `main` is checked
+#                            too, where the PR used to point.
+#   `bun-slim-vX.Y.Z-N-<slug>` -> `bun-slim-vX.Y.Z-<N-1>`   a representative release PR (scripts/slim/repr-pr.ts): what release N
+#                            changes. Merging is releasing (slim-build with `release`), and the workflow closes it itself.
+# This check fails on them on purpose, next to GitHub's own draft state.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+    branches:
+      - main
+      - "bun-v*"
+      - "bun-slim-v*"
+
+permissions: {}
+
+jobs:
+  never:
+    name: never merge slim or a release branch on GitHub
+    if: github.head_ref == 'slim' || startsWith(github.head_ref, 'bun-slim-v')
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          echo "::error::This is a permanent draft or a release PR. main and bun-v* mirror oven-sh/bun and never receive the patch set; a release PR is merged by releasing."
+          exit 1
