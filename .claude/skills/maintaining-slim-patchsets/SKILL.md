@@ -1,0 +1,202 @@
+---
+name: maintaining-slim-patchsets
+description: Maintain the bun-slim patch set - the tooling / bun-standalone / slim commit series, rebasing them onto a new upstream Bun tag, the three-level CI build (orig, alone, slim), releases and the size table. Use when changing source for bun-alone or bun-slim, syncing with upstream, changing the build workflow or cutting a release.
+---
+
+# Maintaining the bun-slim patch set
+
+This repository (`jubr/bun-slim`) is a long-running patch repository next to `oven-sh/bun`. It builds two smaller runtimes:
+
+- **bun-alone** = Bun's `bun-standalone` (bundler, package manager, test runner compiled out; PR oven-sh/bun#32262), as the PR has it, built MinSizeRel with C++ `-Oz` (one commit after the PR: the PR's `-Os` does not link on LLVM 23.1.5).
+- **bun-slim** = bun-alone built with `--slim=all`: `--slim=<parts>` (`scripts/build/slim.ts`) leaves out parts of the runtime, one rustc cfg `cfg_slim_<part>` each (`Bun.Image`, `bun:ffi`, `--check`, React Compiler, minified/stubbed built-in JS, `bun:sqlite` on the system library, Rust `opt-level=z`). A new part is one `slim:` commit: add it to `SLIM_PARTS`, gate the code with `cfg_slim_<part>`, document it in `docs/slim/bun-slim.md`.
+
+Read `README.md` for the why. Docs of the result: `docs/slim/bun-standalone.md`, `docs/slim/bun-slim.md`, `docs/slim/compiler.md`.
+
+## Branches
+
+- `main`: mirror of `oven-sh/bun` `main`. Never patched. Fast-forward only.
+- `bun-vX.Y.Z`: the upstream tag as a branch (today `bun-v1.4.5`), one per release the patch set has sat on. Never patched.
+- `slim`: default branch. The three series (below) on top of one **upstream tag** (the base). **PR #1**, the permanent draft
+  `[latest] bun-vX.Y.Z ← slim: the patch set (permanent draft)` (base = the branch of the tag `slim` sits on, so the diff is exactly
+  the patch set), is never closed or replaced; a check (`slim-do-not-merge`) fails on it on purpose. `sync-from-upstream.ts --push`
+  (or `--pr-only`) changes its base and title to the new tag (and reopens it if it was closed).
+- `slim-on-bun-vX.Y.Z`: the last tip of `slim` on that tag, pushed by `sync-from-upstream.ts --push` before the force-push. Never rewritten.
+- `bun-slim-vX.Y.Z-N`: branch (and tag) of release N: the base of the next release PR. `bun-slim-vX.Y.Z-N-<slug>`: the release candidate N,
+  the clean rebased A, B, C set (no `[skip ci]` commits), made by `scripts/slim/repr-pr.ts create`; it becomes the tag when released.
+- `slim` is a **rebased** branch: history is rewritten and force-pushed (`--force-with-lease`).
+- What survives a force-push: the release tags and branches, the `slim-on-*` branches and the **closed release PRs** (commits kept
+  through `refs/pull/<n>/head`; the diff stays).
+
+### One PR per release (`scripts/slim/repr-pr.ts`)
+
+```sh
+bun scripts/slim/repr-pr.ts create --slug <slug> --title "<what changes>" [--from slim] [--n <N>] --push [--dry-run]
+bun scripts/slim/repr-pr.ts release --head <branch> --tag bun-slim-vX.Y.Z-N      # what the release job runs
+```
+
+- `create` (on `slim`, clean tree): N = next free `bun-slim-vX.Y.Z-N` tag (what the plan job also finds); branch
+  `bun-slim-vX.Y.Z-N-<slug>` at the end of series C (refuses `[skip ci]` commits inside the series), plus (N > 0) one `[skip ci]` merge
+  commit on top: tree of the clean set, second parent = tag of release N-1. **Why:** a PR diffs against the merge base; a rebased
+  release shares no commit with the previous one, so without that parent the PR shows the whole patch set (checked: merge base =
+  the previous tag, diff = just the change). `lib.sh level_rev` therefore reads `git log --first-parent`. Without `--push`: only the
+  local branch. With `--push`: makes the branch `bun-slim-vX.Y.Z-<N-1>` at the previous release's tag if missing (for N = 0 the
+  base is `bun-vX.Y.Z`), force-pushes the branch (no workflow runs on it), opens or updates the draft PR
+  **`[vX.Y.Z-N] <what changes>`**: base `bun-slim-vX.Y.Z-<N-1>`, head the branch. Run it again after a rebase: same PR.
+- Never merge it on GitHub (`slim-do-not-merge` fails on `bun-slim-v*` heads). **Merging is releasing**: dispatch `slim-build` on the
+  branch with `release`. `plan` fails if the branch's `X.Y.Z-N` is not the next release. After the release the `release` job runs
+  `repr-pr.ts release`: comment `released as [bun-slim-vX.Y.Z-N](release url)` (first: if closing fails the PR still says what became
+  of it), title + ` [merged]`, close. A PR's head cannot be changed on GitHub; it need not be: the branch is at the commit the tag was made
+  from (the script warns if not), so the closed PR shows `bun-slim-vX.Y.Z-<N-1>..bun-slim-vX.Y.Z-N`. Failure there is a warning only.
+- From a branch other than `slim` the release job puts the size table on `slim` (`[skip ci]`) and `packslip-on-slim` dispatches
+  `slim-packslip.yaml` on `slim` (signing is only on `slim`).
+- Do not push to `slim` casually: a push that touches the workflow, `.github/scripts/slim/*`, `.github/actions/slim-*` or
+  `scripts/slim/*.ts` starts a full build (hours). Say so before pushing.
+
+## The three series
+
+Oldest first on top of the tag; the subject tells them apart:
+
+| Series | Subject | Content |
+| --- | --- | --- |
+| A tooling | `tooling: ...` | `README.BUN.md` (upstream README, a copy) + our `README.md`, `mise.toml`, workflow, actions, `.github/scripts/slim/`, `scripts/slim/`, `docs/slim/`, this skill. **No source**: the tree at the end of A is upstream -> the **orig** build. |
+| B bun-standalone | the PR's own subjects, and `build: ...` | oven-sh/bun#32262 cherry-picked as it is, plus `build: smol uses -Oz instead of -Os` and `build: --variant ...` (the build names itself in the "not available" messages) -> the **alone** build. |
+| C slim | `slim: ...` | the `--slim=<parts>` option, then one commit per part -> the **slim** build (`--slim=all`). |
+
+Commits with `[skip ci]` (the size table, committed by the release job) belong to no series; they sit on top.
+
+Rules:
+
+- The levels are found by `.github/scripts/slim/lib.sh` `level_rev orig|alone|slim`: orig = newest `tooling:` commit, alone = newest
+  commit that is neither `slim:` nor `[skip ci]`, slim = newest non-`[skip ci]` commit. It fails when a series is missing or when
+  `.github/scripts/slim`, `.github/actions/slim-toolchain`, `.github/actions/slim-setup-bun` or `scripts/slim` differ between the ends of A and C.
+- **Tooling lives in A only.** Reason: a build resets the tree to a level (`git checkout --detach`) while its script runs; a tooling
+  file that differs between levels would be rewritten under it. Change tooling with a fixup into the right A commit. Checked paths:
+  `.github/scripts/slim`, `.github/actions/slim-toolchain`, `.github/actions/slim-setup-bun`, `scripts/slim`.
+- B is the PR as-is: do not edit those commits (a rebase onto a new tag only replays them). Changes to bun-alone beyond the PR
+  go into C (that makes them bun-slim) or are a deliberate new decision.
+- Source changes for bun-slim: a new `slim: ...` commit (or a fixup into an existing one).
+- Not source (workflows, CI scripts, docs, toolchain action) starts with `slim-` or sits in a `slim/` directory.
+
+### Editing
+
+```sh
+git commit --fixup <commit>                      # change that belongs to an earlier commit of a series
+GIT_SEQUENCE_EDITOR=true git rebase -i --autosquash <base tag>
+```
+
+`/git-scripted-rebase` does the same for reorders and splits. After rewriting: `bash -c 'source .github/scripts/slim/lib.sh;
+level_rev orig; level_rev alone; level_rev slim'` must print three different commits.
+
+## Updating to a new upstream tag: `scripts/slim/sync-from-upstream.ts`
+
+```sh
+bun scripts/slim/sync-from-upstream.ts --dry-run   # what it would do
+bun scripts/slim/sync-from-upstream.ts             # main sync, tag lookup, tag replication, slim rebase (no push)
+bun scripts/slim/sync-from-upstream.ts --continue --tag bun-vX.Y.Z   # after resolving rebase conflicts
+bun scripts/slim/sync-from-upstream.ts --push      # also git push --force-with-lease origin slim + retarget the draft PR
+```
+
+1. `gh repo sync` fast-forwards `main` from `oven-sh/bun` `main`; fetch; `main` is moved locally.
+2. The newest `bun-vX.Y.Z` tag on upstream (`git ls-remote`, semver order). The tag `slim` sits on comes from
+   `git describe`. Not newer: stop.
+3. The tag is replicated here with a ref created through the GitHub API (forks share objects, nothing is uploaded; fallback:
+   fetch + `git push origin <tag>`). No workflow listens to tags, so no build starts. Upstream release tags are not on
+   `main` (they sit on a release commit), which is why the tag, not `main`, is the base. A branch `bun-vX.Y.Z` is created at the
+   tag too (the base of the draft PR); `--push` retargets the PR after force-pushing `slim`.
+4. `git rebase -i --onto <tag> <old tag> slim` with the `[skip ci]` commits dropped. The old tip is the branch `slim-on-<old tag>`.
+   `README.md` never conflicts (a merge driver for the rebase takes our version; upstream's goes to `README.BUN.md`). Any other
+   conflict: resolve like any rebase conflict, `git add`, `git rebase --continue`, then `--continue --tag ...` of the script.
+5. `README.BUN.md` is made equal to the tag's `README.md` (a fixup into the `tooling: README...` commit, autosquashed), and
+   `level_rev` is run as a check.
+6. Prints the Bun that runs the build, `LATEST` (upstream's file, moved by the rebase; `mise.toml` and the workflow read it, no workflow
+   has a number of its own: the script refuses one).
+7. With `--push`: `git push origin slim-on-<old tag>`, force-push `slim`, then PR #1 gets the new base `bun-vX.Y.Z` and the title
+   `[latest] bun-vX.Y.Z ← slim: the patch set (permanent draft)` (`gh pr edit`; reopened if closed). `--pr-only` does just that last step.
+8. Update the base tag mentioned in README/this file, build all four targets (`slim-build`), release.
+
+Do not push without being asked.
+
+## CI: `.github/workflows/slim-build.yaml`
+
+Jobs: `prep` -> `plan` -> `build` (matrix of 4) -> `release` (on request).
+
+- **prep** (per host arch; the x64 host covers `linux-x64`, the arm64 host `linux-arm64` and both darwin cross targets): installs the
+  toolchain, runs `slim/prefetch.sh` (only the ninja `dep_fetch*` edges), saves one deps cache.
+  Toolchain (`.github/actions/slim-toolchain`): apt for the small tools, rustup for the pinned nightly, and **LLVM from LLVM's own release**
+  (`LLVM_VERSION` in the action, with GitHub's sha256 per arch; the same version as `mise.toml`), not apt.llvm.org. The release is 1 GiB
+  and 12 GiB unpacked, so only the programs of `llvmPrograms` in `scripts/build/ci-images/spec.ts` and `lib/clang/<major>` are extracted from the
+  stream (1.3 GiB, 340 MiB cached, own cache `slim-llvm-<ARCH>-v<version>-<hash of the action>`; a program the build needs goes in the list there).
+  `llvm-only: true` (a darwin run that compiles nothing and only needs `llvm-objdump`) skips apt and rustup. Measured in docker on arm64:
+  mise installing the whole release 132 s and 12 GiB (not cacheable); the cut-down extract 8 s; cache save 1.1 s, restore 1.2 s. Runs on `slim`, the schedule (`17 4 */5 * *`, keeps the cache alive) and on request.
+  Caches are readable only from their ref and the default branch, hence "prep on the default branch".
+- **plan**: `version` = `package.json` version, `n` = next free build number from existing `bun-slim-v<version>-*` tags.
+  Artifact names are `bun-alone-<target>-v<version>-<n>`, `bun-slim-<target>-v<version>-<n>` (`target` = `linux-x64`, `linux-arm64`,
+  `darwin-x64`, `darwin-arm64`).
+- **build** (per target; checkout `fetch-depth: 400` so `level_rev` sees the series), three levels in succession through
+  `.github/scripts/slim/compile.sh <level> <target>`, which first runs `checkout_level` (`git checkout --detach` of the level's
+  commit; refuses tracked changes) and puts the tree back at the end:
+  1. `orig` (`continue-on-error`: a failure loses nothing shipped, the table shows `-`): stock `--profile=release`, `build/release-orig`, `CCACHE_DISABLE=1`.
+  2. `alone`: `--standalone=on --build-type=MinSizeRel`, `build/release-standalone` -> `out/alone/bun-alone`.
+  3. `slim`: same flags, **same build dir** (only what C changed recompiles) -> `out/slim/bun-slim`.
+  Each has a restore step and a save step right after its compile (a later failure keeps finished builds), cache of the finished
+  binary. Keys are all made in `Levels and cache keys`, printed, and
+  passed on as outputs (`build_deps`, `runtime_orig|alone|slim`, `ccache`, `ccache_prefix`); a hash is cut to 10 characters behind
+  a name of capitals (`DEP`, `GIT` = the run's commit, `END` = end of a series). orig = `slim-runtime-orig-<target>-v<version>` (only a
+  new Bun version rebuilds it); alone = `slim-runtime-alone-<target>-GIT<sha>-END<B end>`; slim likewise with the C end (the commit
+  forces a rebuild; the shared ccache makes that cheap).
+  ccache: one per target, **shared by alone and slim**, in `~/.bun/build-cache/ccache` (`scripts/build` overrides any `CCACHE_DIR` and, outside
+  the `ci-build` profile, uses the shared cache dir; the workflow's env points at the same place), restored by prefix, trimmed with
+  `ccache --cleanup` to `CCACHE_MAXSIZE=1500M` (the build runs with 100G), saved with `if: always()`
+  (failed, cancelled and timed-out builds still seed the next run; each build step has `timeout-minutes: 120`). Then verify
+  (`slim/verify.sh <target> <exe> alone|slim`), package `bun-<level>-<target>-v<version>-<n>.zip` + `.sha256`, write
+  `sizes-<target>.json` (`orig`, `alone`, `slim` bytes; orig `null` when absent), upload three artifacts. Job `timeout-minutes: 340`.
+  The size table is made from the artifacts of the run only (nothing is persisted in git).
+- **release** (`workflow_dispatch` input `release`): downloads the artifacts, `scripts/slim/markdownify-sizes.ts` writes the release notes (why +
+  size table) and rewrites the table between `<!-- slim-sizes:start -->` / `<!-- slim-sizes:end -->` at the top of `README.md`,
+  `gh release create bun-slim-v<version>-<n> --latest` (a normal release, not a prerelease), commits the README table to `slim` with `[skip ci]` (from whichever ref the
+  release was made), and from a non-`slim` ref closes its release PR (`repr-pr.ts release`).
+  The release also has `bun-dist-standalone-slim-sizes.json` (`markdownify-sizes.ts --json`: `{tag, version, n, targets: {<target>: {orig, alone, slim}}}`).
+- **packslip** (`.github/workflows/slim-packslip.yaml`, reusable + dispatchable with `tag`; slim-build calls it after `release`): downloads the
+  eight zips and the sizes json from the release, writes a `release.toml` (platform, variant `alone`|`slim` and `bin` per zip; extension
+  `github.com/jubr/bun-slim` with `"bun-upstream-<target>-v<version>-size" = <orig bytes>` for every target with an orig size), signs with
+  `jdx/packslip` (job without `contents: write`), and the next job uploads `packslip.sigstore.json`. `artifacts[].size` is the zip size.
+  Only on `slim` (a release from another branch has it dispatched on `slim`). Check a manifest locally with a release binary of packslip: `packslip keygen --out k`, then `packslip create ... --manifest
+  release.toml --key k --no-log -- dist/*.zip` and `packslip show`.
+- Runners: `linux-x64` on `ubuntu-24.04` (verify runs the binary), `linux-arm64`, `darwin-x64`, `darwin-arm64` on `ubuntu-24.04-arm`.
+- The Bun that runs the build comes from `.github/actions/slim-setup-bun` (reads `LATEST`, then `oven-sh/setup-bun`); `setup-bun`'s own
+  `bun-version-file` cannot read a file named `LATEST`.
+- darwin is cross-compiled from Linux (`darwinCross` in `scripts/build/config.ts`: clang `--target`, Apple SDK fetched by
+  `scripts/build/macos-sdk.ts`, `ld64.lld`); the binary cannot run, so verify is static (`file`, `llvm-objdump` minos/sdk/dylibs).
+- Upstream's `release.yml` is not used (signs, S3, npm, only in the `oven-sh` org).
+- Concurrency: `slim-build-<ref>` (no cancel) and `slim-release`.
+
+### Verify (`slim/verify.sh`)
+
+linux (run natively): `--version` has `-standalone`, `-e`, node:crypto, Bun.serve + fetch, script file, `build`/`install`/`test` refused,
+`bun build --compile --compile-executable-path`. alone: `typeof Bun.Image === "function"`, `bun:ffi`, `node:http2` and `Bun.sql` load. slim: `Bun.Image` is
+`undefined`; `bun:ffi`, `node:http2`/`quic`/`repl`/`test`/`wasi` and `Bun.sql` throw "not available"; `--check` is refused; `bun:sqlite` works. darwin: Mach-O of the right arch, only `/usr/lib` and `/System/Library`
+dylibs, `-standalone` in the strings.
+
+## Local build and test
+
+All commands through mise: `cd <repo> && eval "$(mise hook-env -s bash; set -x)"`. `mise.toml` (committed in A) takes the bootstrap
+`bun` from `LATEST` and has the macOS toolchain.
+
+Try a change in a **throwaway clone** (`git clone <repo> /tmp/x && cd /tmp/x`), where the level resets cannot touch your work:
+
+```sh
+.github/scripts/slim/compile.sh orig darwin-arm64    # out/orig/bun-orig
+.github/scripts/slim/compile.sh alone darwin-arm64   # out/alone/bun-alone
+.github/scripts/slim/compile.sh slim darwin-arm64    # out/slim/bun-slim
+```
+
+(a native build: use the target of the host; `ccache` and `~/.bun/build-cache` are shared with other clones.) `compile.sh` refuses a
+tree with tracked changes. Compare sizes with `wc -c`.
+
+## Release checklist
+
+1. `level_rev` prints three different commits; the history has the three series.
+2. `repr-pr.ts create ... --push` (the release PR), then dispatch `slim-build` **on that branch** with `release=true`, wait for green.
+   (A push to `slim` starts a build too; a release from `slim` itself still works and has no release PR.)
+3. The release is a normal (non-prerelease, `--latest`) release `bun-slim-v<version>-<n>` with eight zips + `SHA256SUMS`; notes carry the explanation and the table.
+4. Never merge PR #1 or a release PR on GitHub; a human owns every other merge.
