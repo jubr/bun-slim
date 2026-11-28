@@ -26,6 +26,8 @@ const CMAKE_BUILD_ROOT = process.argv[3];
 const TYPES_DIR = process.argv[4];
 const WEBKIT_VERSION = process.argv.find(arg => arg.startsWith("--webkit-version="))?.slice("--webkit-version=".length);
 
+// bun-slim (`--slim=js_minify`): bundle the modules without indentation and line breaks.
+const MINIFY_WHITESPACE = process.argv.includes("--minify-whitespace");
 const timeString = 'Bundled "src/js" for ' + (debug ? "development" : "production");
 console.time(timeString);
 
@@ -218,6 +220,7 @@ const config_cli = [
   "build",
   ...bundledEntryPoints,
   ...(debug ? [] : ["--minify-syntax", "--keep-names"]),
+  ...(!debug && MINIFY_WHITESPACE ? ["--minify-whitespace"] : []),
   "--root",
   TMP_DIR,
   "--target",
@@ -264,6 +267,8 @@ for (const entrypoint of bundledEntryPoints) {
         throw new Error(`Builtin Bundler: do not use import.meta.require() (in ${file_path}))`);
       })
       .replace(/return \$\nexport /, "return")
+      // minified whitespace: `return $export{...}` on one line
+      .replace(/return \$export\s*/, "return")
       .replace(/__intrinsic__/g, "@")
       .replace(/__no_intrinsic__/g, "") + "\n";
   captured = captured.replace(

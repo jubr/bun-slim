@@ -881,6 +881,7 @@ function emitJsModules({ n, cfg, sources, o, dirStamp }: Ctx): void {
         cfg.typesDir,
         typesOnlyFlag(cfg, sources),
         `--webkit-version=${webkitVersionName(cfg.webkitVersion)}`,
+        ...(cfg.slim.includes("js_minify") ? ["--minify-whitespace"] : []),
       ]),
     },
   });
