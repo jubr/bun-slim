@@ -15,6 +15,7 @@ import { NODEJS_ABI_VERSION, NODEJS_V8_VERSION, NODEJS_VERSION } from "./deps/no
 import { WEBKIT_VERSION } from "./deps/webkit.ts";
 import { assert, BuildError } from "./error.ts";
 import { resolveMacosSdkPath } from "./macos-sdk.ts";
+import { resolveSlim, type SlimPart } from "./slim.ts";
 import { clangTargetArch, toolchainOverride } from "./tools.ts";
 import { cyan, dim, green } from "./tty.ts";
 
@@ -187,6 +188,8 @@ export interface Config {
    * not available. Empty: the build names itself `bun-alone`. Not part of `--version`.
    */
   variant: string;
+  /** bun-slim: the parts of the runtime the build leaves out (`--slim=`, see slim.ts). Empty: none. */
+  slim: readonly SlimPart[];
 
   // ─── Environment ───
   ci: boolean;
@@ -397,6 +400,8 @@ export interface PartialConfig {
   standalone?: boolean;
   /** `--variant="bun-slim v1.4.5-2"`: see {@link Config.variant}. */
   variant?: string;
+  /** `--slim=all`, `--slim=all,-ffi`, `--slim=image,check`: see slim.ts. */
+  slim?: string;
   ci?: boolean;
   buildkite?: boolean;
   webkit?: WebKitMode;
@@ -1350,6 +1355,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     timeTrace: partial.timeTrace ?? false,
     standalone: partial.standalone ?? false,
     variant: partial.variant ?? "",
+    slim: resolveSlim(partial.slim),
     ci,
     buildkite,
     webkit: partial.webkit ?? "prebuilt",
@@ -1735,6 +1741,7 @@ export function formatConfig(cfg: Config, exe: string): string {
   if (!cfg.codeGenerationFromStrings) features.push("code-generation-from-strings:off");
   if (!cfg.webAssembly) features.push("webassembly:off");
   if (cfg.standalone) features.push("standalone");
+  if (cfg.slim.length > 0) features.push(`slim:${cfg.slim.join("+")}`);
   if (!cfg.canary) features.push("canary:off");
   // Non-default modes — show so you notice when a build is unusual.
   if (cfg.webkit !== "prebuilt") features.push(`webkit:${cfg.webkit}`);
