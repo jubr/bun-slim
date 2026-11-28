@@ -14,7 +14,9 @@
 //! Naming: the mangled identifier is `snake(<path-under-src>.join("_")) ++ "_"
 //! ++ snake(symbol).replace("::", "_")` (see `generate-js2native.ts`).
 
+#[cfg_attr(cfg_slim_sql, allow(unused_imports))]
 pub(crate) use bun_sql_jsc::mysql::create_binding as sql_jsc_mysql_create_binding;
+#[cfg_attr(cfg_slim_sql, allow(unused_imports))]
 pub(crate) use bun_sql_jsc::postgres::create_binding as sql_jsc_postgres_create_binding;
 
 // The real body already lives in this crate.

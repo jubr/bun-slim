@@ -134,6 +134,7 @@ pub(crate) mod bun {
     pub(crate) mod h2_frame_parser {
         pub(crate) use crate::api::h2_frame_parser_body::H2FrameParser;
         // js2native thunk (`$rust(h2_frame_parser.rs, …)` in generated_js2native.rs).
+        #[cfg_attr(cfg_slim_http2, allow(unused_imports))]
         pub(crate) use crate::api::h2_frame_parser_body::h2_frame_parser_constructor;
     }
 }

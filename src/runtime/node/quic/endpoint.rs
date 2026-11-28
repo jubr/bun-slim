@@ -1,5 +1,7 @@
 //! `QuicEndpoint` native handle (lsquic-backed) — Node's
 //! `internalBinding('quic').Endpoint` analog (node/src/quic/endpoint.{h,cc}).
+// The JS side is left out of the bun-slim build (`--slim=quic`), so the Rust it calls through js2native is unused.
+#![cfg_attr(cfg_slim_quic, allow(dead_code))]
 
 use core::cell::Cell;
 use core::ffi::{c_char, c_int, c_uint, c_void};
