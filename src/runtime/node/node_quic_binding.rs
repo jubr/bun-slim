@@ -1,5 +1,7 @@
 //! The `node:quic` native binding object — Bun's equivalent of Node's
 //! `internalBinding('quic')` (reference: node/src/quic/*, v26.3.0).
+// The JS side is left out of the bun-slim build (`--slim=quic`), so the Rust it calls through js2native is unused.
+#![cfg_attr(cfg_slim_quic, allow(dead_code))]
 
 use bun_jsc::{self as jsc, CallFrame, JSFunction, JSGlobalObject, JSValue, JsResult, StringJsc};
 
