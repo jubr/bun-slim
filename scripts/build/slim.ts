@@ -15,6 +15,8 @@
 import { BuildError } from "./error.ts";
 
 export const SLIM_PARTS = [
+  /** `Bun.Image`: libjpeg-turbo, libspng, libwebp. */
+  "image",
   /** Rust is compiled with `opt-level=z` (MinSizeRel only). */
   "rust_oz",
 ] as const;
