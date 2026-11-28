@@ -21,6 +21,8 @@ export const SLIM_PARTS = [
   "ffi",
   /** `--check` (the TypeScript checker, `bun_sema*`, the bundled lib.d.ts files). */
   "check",
+  /** The React Compiler pass of the transpiler. */
+  "react_compiler",
   /** Rust is compiled with `opt-level=z` (MinSizeRel only). */
   "rust_oz",
 ] as const;
