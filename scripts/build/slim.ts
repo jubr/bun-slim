@@ -19,6 +19,8 @@ export const SLIM_PARTS = [
   "image",
   /** `bun:ffi`: TinyCC. */
   "ffi",
+  /** `--check` (the TypeScript checker, `bun_sema*`, the bundled lib.d.ts files). */
+  "check",
   /** Rust is compiled with `opt-level=z` (MinSizeRel only). */
   "rust_oz",
 ] as const;
