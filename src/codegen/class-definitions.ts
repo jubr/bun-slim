@@ -114,6 +114,11 @@ export class ClassDefinition {
    */
   standaloneStub?: boolean | string;
   /**
+   * The cfg that `standaloneStub` splits on, `bun_standalone` by default. bun-slim's parts name their own
+   * (`cfg_slim_image`, see scripts/build/slim.ts), so a build can leave out one class and keep the others.
+   */
+  stubCfg?: string;
+  /**
    * Class constructor is newable. Called before the JSValue corresponding to
    * the object is created. Throwing an exception prevents the object from being
    * created.

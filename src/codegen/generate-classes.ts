@@ -1716,6 +1716,7 @@ function generateRust(
     rustPath,
     sharedThis = true,
     standaloneStub = false,
+    stubCfg = "bun_standalone",
   } = {} as ClassDefinition,
 ) {
   const gc_fields = Object.entries({
@@ -1751,9 +1752,9 @@ function generateRust(
     symbols.push(sym);
     if (standaloneStub) {
       body =
-        `#[cfg(not(bun_standalone))]\n` +
+        `#[cfg(not(${stubCfg}))]\n` +
         `    { ${body.trim()} }\n` +
-        `    #[cfg(bun_standalone)]\n` +
+        `    #[cfg(${stubCfg})]\n` +
         `    { ${stubBody(sig)} }`;
     }
     // Safe-body thunks: every pointer param is typed as `&`/`&mut` directly
@@ -2043,12 +2044,12 @@ ${gcAccessors}
 
   const typeDecl = standaloneStub
     ? `/// Native backing type for \`JS${typeName}.m_ctx\`. Re-export of the real
-/// struct under \`cfg(not(bun_standalone))\`; ZST stub under \`cfg(bun_standalone)\`
+/// struct under \`cfg(not(${stubCfg}))\`; ZST stub under \`cfg(${stubCfg})\`
 /// so every thunk below still links while \`${rustPath}\` is cfg-gated out.
-#[cfg(not(bun_standalone))]
+#[cfg(not(${stubCfg}))]
 #[allow(dead_code, unreachable_pub, unused)]
 pub(crate) use ${rustPath} as ${typeName};
-#[cfg(bun_standalone)]
+#[cfg(${stubCfg})]
 pub(crate) struct ${typeName};`
     : `/// Native backing type for \`JS${typeName}.m_ctx\`. Re-export of the real
 /// struct so the thunks below call its inherent methods directly. A missing
