@@ -43,6 +43,7 @@ import { envify } from "./rust/cargo-env.ts";
 import { emitRustPlan, emitRustUnits, registerRustUnitRules } from "./rust/emit.ts";
 import { type PlanInput, planEnv, planPath, readPlan } from "./rust/plan.ts";
 import { buildRustGraph, linkedRlibs } from "./rust/units.ts";
+import { SLIM_PARTS } from "./slim.ts";
 
 // ───────────────────────────────────────────────────────────────────────────
 // Target / profile mapping
@@ -439,6 +440,13 @@ export function cargoBuildInvocation(cfg: Config): CargoInvocation {
   if (cfg.standalone) {
     rustflags.push("--cfg=bun_standalone");
   }
+  // bun-slim: `cfg_slim_<part>` for every part that is on (scripts/build/slim.ts), `cfg_slim_all` when every part is.
+  for (const part of SLIM_PARTS) {
+    rustflags.push(`--check-cfg=cfg(cfg_slim_${part})`);
+    if (cfg.slim.includes(part)) rustflags.push(`--cfg=cfg_slim_${part}`);
+  }
+  rustflags.push("--check-cfg=cfg(cfg_slim_all)");
+  if (cfg.slim.length === SLIM_PARTS.length) rustflags.push("--cfg=cfg_slim_all");
   // Drop `#[track_caller]` source-location capture in release. Every
   // `Option::unwrap`/`slice[i]`/`RefCell::borrow` etc. otherwise emits a
   // `&'static core::panic::Location` (file/line/col) plus the file-path string
@@ -624,6 +632,7 @@ export function cargoBuildInvocation(cfg: Config): CargoInvocation {
     // (debug builds) already defaults it on, so this is a no-op there.
     env.CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS = "true";
   }
+  if (cfg.smol && cfg.slim.includes("rust_oz")) env.CARGO_PROFILE_RELEASE_OPT_LEVEL = "z";
   if (rustflags.length > 0) env.CARGO_ENCODED_RUSTFLAGS = rustflags.join("\x1f");
 
   return { args, env, unitEnv, rustflags, linker, targetDir, triple };
