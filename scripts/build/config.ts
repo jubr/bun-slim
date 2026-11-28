@@ -919,6 +919,7 @@ function resolveBase(partial: PartialConfig, host: Host, os: OS, arch: Arch, js:
 export type CodegenFields = Pick<
   Config,
   | "host"
+  | "slim"
   | "os"
   | "abi"
   | "x64"

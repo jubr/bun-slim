@@ -23,6 +23,8 @@ export const SLIM_PARTS = [
   "check",
   /** The React Compiler pass of the transpiler. */
   "react_compiler",
+  /** The built-in JS modules (`src/js`) are bundled with `--minify-whitespace`. */
+  "js_minify",
   /** Rust is compiled with `opt-level=z` (MinSizeRel only). */
   "rust_oz",
 ] as const;
