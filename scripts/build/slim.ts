@@ -39,6 +39,8 @@ export const SLIM_PARTS = [
   "wasi",
   /** `node:stream/iter` and `node:zlib/iter`. */
   "stream_iter",
+  /** `bun:sqlite` and `node:sqlite` load the system libsqlite3 at run time (macOS does already), not the bundled one. */
+  "sqlite_dlopen",
   /** Rust is compiled with `opt-level=z` (MinSizeRel only). */
   "rust_oz",
 ] as const;
