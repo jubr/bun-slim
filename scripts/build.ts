@@ -459,6 +459,7 @@ const configFlags: { [K in keyof Required<PartialConfig>]: ConfigFlagKind<NonNul
   timeTrace: "boolean",
   standalone: "boolean",
   variant: "string",
+  slim: "string",
   ci: "boolean",
   buildkite: "boolean",
   webkit: "string",
