@@ -549,6 +549,9 @@ function rustcUnitManifest(ctx: ManifestContext, unit: RustUnit): RustcUnitManif
   // cargo: every unit of a package named on the command line (`-p bun_runtime`), its build script included.
   if (unit.pkg.id === graph.root.pkg.id) env.CARGO_PRIMARY_PACKAGE = "1";
   if (unit.kind === "bin") env.CARGO_BIN_NAME = unit.targetName;
+  // `--variant`: read by `option_env!` in `bun_runtime::standalone_build`. Only that crate's units carry it, so changing
+  // it recompiles bun_runtime and what links it, not the whole workspace.
+  if (unit.pkg.name === "bun_runtime" && ctx.cfg.variant !== "") env.BUN_STANDALONE_VARIANT = ctx.cfg.variant;
   if (unit.buildScript !== undefined) env.OUT_DIR = unit.buildScript.scriptOutDir!;
   if (unit.isStd) env.RUSTC_BOOTSTRAP = "1";
 
