@@ -11,13 +11,13 @@ smaller Bun runtimes, meant as the executable that `bun build --compile --compil
   See [docs/slim/bun-slim.md](docs/slim/bun-slim.md).
 
 <!-- slim-sizes:start -->
-**Latest build: [bun-slim-v1.4.5-2](https://github.com/jubr/bun-slim/releases/tag/bun-slim-v1.4.5-2)** (size of the stripped executable)
+**Latest build: [bun-slim-v1.4.5-3](https://github.com/jubr/bun-slim/releases/tag/bun-slim-v1.4.5-3)** (size of the stripped executable)
 
 | Target | Upstream Bun | `bun-alone` | vs. upstream | `bun-slim` | vs. upstream |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | linux-x64 | 102.7 MiB | 75.1 MiB | -26.9% | 58.0 MiB | -43.6% |
 | linux-arm64 | 102.7 MiB | 73.2 MiB | -28.7% | 55.6 MiB | -45.8% |
-| darwin-x64 | 93.3 MiB | 64.9 MiB | -30.4% | 47.8 MiB | -48.7% |
+| darwin-x64 | 93.3 MiB | 65.0 MiB | -30.4% | 47.8 MiB | -48.7% |
 | darwin-arm64 | 85.2 MiB | 55.7 MiB | -34.7% | 41.5 MiB | -51.3% |
 <!-- slim-sizes:end -->
 
