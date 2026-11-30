@@ -182,6 +182,11 @@ export interface Config {
    * by `--gc-sections` + addrsig at link time. See docs/standalone-binary.md.
    */
   standalone: boolean;
+  /**
+   * What a standalone build calls itself in its own messages ("bun-slim v1.4.5-2"), for the places that say a command is
+   * not available. Empty: the build names itself `bun-alone`. Not part of `--version`.
+   */
+  variant: string;
 
   // ─── Environment ───
   ci: boolean;
@@ -390,6 +395,8 @@ export interface PartialConfig {
   archiveDeps?: boolean;
   timeTrace?: boolean;
   standalone?: boolean;
+  /** `--variant="bun-slim v1.4.5-2"`: see {@link Config.variant}. */
+  variant?: string;
   ci?: boolean;
   buildkite?: boolean;
   webkit?: WebKitMode;
@@ -1342,6 +1349,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     archiveDeps: partial.archiveDeps ?? false,
     timeTrace: partial.timeTrace ?? false,
     standalone: partial.standalone ?? false,
+    variant: partial.variant ?? "",
     ci,
     buildkite,
     webkit: partial.webkit ?? "prebuilt",

@@ -22,6 +22,16 @@
 #[allow(dead_code)]
 pub(crate) const IS_STANDALONE: bool = cfg!(bun_standalone);
 
+/// What this build calls itself (`--variant`, e.g. "bun-slim v1.4.5-2"); `bun-alone` when the build was not given a name.
+/// Only the messages here carry it, not `--version`.
+const VARIANT: &str = match option_env!("BUN_STANDALONE_VARIANT") {
+    Some(v) => v,
+    None => "bun-alone",
+};
+
+/// Where bun-alone and bun-slim come from.
+const HOME_URL: &str = "https://github.com/jubr/bun-slim";
+
 /// Print the "not available in this binary" error for a CLI subcommand and
 /// exit non-zero. Used by the `cfg(bun_standalone)` dispatch arm in
 /// `cli::Command::start()`.
@@ -42,6 +52,8 @@ pub(crate) fn unavailable_command(name: &[u8]) -> ! {
         "To use <b>bun {}<r>, install Bun: <cyan>https://bun.com/get<r>",
         bstr::BStr::new(name),
     );
+    bun_core::pretty_errorln!("");
+    bun_core::pretty_errorln!("This is <b>{}<r>, a smaller build of Bun: <cyan>{}<r>", VARIANT, HOME_URL);
     bun_core::output::flush();
     bun_core::Global::exit(1);
 }
