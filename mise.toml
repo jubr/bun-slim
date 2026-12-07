@@ -9,8 +9,10 @@ bun = "{{ read_file(path='LATEST') | trim }}"
 cmake = "3.30.5"
 # scripts/build/tools.ts LLVM_VERSION: clang must be 23.1.x (same major as rustc LLVM). Apple clang is 21.
 "github:llvm/llvm-project" = { version = "llvmorg-23.1.5", asset_pattern = "LLVM-23.1.5-macOS-ARM64.tar.xz", bin_path = "LLVM-23.1.5-macOS-ARM64/bin" }
+# Distributed rust cache
+mr-boxington = "2.0.0"
 # rust-toolchain.toml pins the nightly; the build also asks rustup for it.
-rust = { version = "nightly-2026-09-15", profile = "minimal", components = "rust-src,llvm-tools", targets = "aarch64-apple-darwin" }
+rust = { version = "nightly-2026-09-15", mr_boxington = true, profile = "minimal", components = "rust-src,llvm-tools", targets = "aarch64-apple-darwin" }
 
 [env]
 # Upstream LLVM clang does not find the macOS SDK on its own (host-cc steps compile without -isysroot).
