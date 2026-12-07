@@ -59,7 +59,7 @@ a fixup into theirs; `slim` is a rebased branch, force-pushed. `.github/scripts/
 of the series, and refuses a history where they cannot be told apart or where the tooling differs between them.
 
 Files of ours that do not belong to the source: scripts in `scripts/slim/`, documentation in `docs/slim/`, the maintainer
-skill in `.claude/skills/maintaining-slim-patchsets/`, workflows and actions that start with `slim-`, CI scripts in
+skill in `.agents/skills/maintaining-slim-patchsets/`, workflows and actions that start with `slim-`, CI scripts in
 `.github/scripts/slim/`.
 
 ### Keeping up with upstream
@@ -83,7 +83,7 @@ bun scripts/slim/sync-from-upstream.ts [--dry-run] [--push]
    to `slim` can start the build.
 
 `slim` is rewritten by this, so do not base work on it; open a pull request against it. The maintainer skill
-([`.claude/skills/maintaining-slim-patchsets/SKILL.md`](.claude/skills/maintaining-slim-patchsets/SKILL.md)) has the details.
+([`.agents/skills/maintaining-slim-patchsets/SKILL.md`](.agents/skills/maintaining-slim-patchsets/SKILL.md)) has the details.
 
 ### One pull request per release
 
@@ -154,6 +154,18 @@ SDK fetched at configure time, `ld64.lld`), as upstream does for its own release
 
 Upstream's own [Release workflow](.github/workflows/release.yml) is not reused: it signs, uploads to S3, publishes to npm
 and Homebrew, and only runs in the `oven-sh` organisation.
+
+## Agent skills + Cavekit
+
+Slim-only skills live in [`.agents/skills/`](.agents/skills/), not under [`.claude/`](.claude/).
+Upstream Bun owns `.claude` (its skills, hooks, and commands).
+Putting slim's skills there would mix the two trees, and a rebase onto a new tag could drop or conflict with ours.
+`.agents` keeps the slim layer separate.
+
+Ultra-concise SDD-Framework [cavekit](https://github.com/juliusbrussee/cavekit) is installed in `.agents/skills/`.
+The decisions that keep this patch set rebasable sit in one [`SPEC.md`](SPEC.md) at the worktree root, compressed the way [`FORMAT.md`](FORMAT.md) describes, so a change does not start by re-reading a long prose skill.
+The nine skills (`ck-spec`, `ck-build`, `ck-check`, `ck-grill`, `ck-research`, `ck-review`, `ck-deepen`, `ck-caveman`, `ck-backprop`) are the upstream files, with each skill name and its cross-references prefixed `ck-`.
+[`maintaining-slim-patchsets`](.agents/skills/maintaining-slim-patchsets/SKILL.md) also lives there.
 
 ---
 

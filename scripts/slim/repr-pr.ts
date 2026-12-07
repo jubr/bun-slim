@@ -2,7 +2,7 @@
 /**
  * repr-pr: representative pull requests for the changes of `slim`, one per release candidate. `slim` is rebased and
  * force-pushed, so its history cannot show what a change was; a pull request can. Run from the maintaining-slim-patchsets skill
- * (.claude/skills/maintaining-slim-patchsets/SKILL.md).
+ * (.agents/skills/maintaining-slim-patchsets/SKILL.md).
  *
  *   bun scripts/slim/repr-pr.ts create --slug <slug> --title "<what changes>" [--from slim] [--n <N>] [--push] [--dry-run]
  *   bun scripts/slim/repr-pr.ts release --head <branch> --tag bun-slim-v<version>-<N> [--dry-run]
