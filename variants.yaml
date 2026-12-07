@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://github.com/jubr/variant-worktrees/raw/refs/heads/main/packages/variant-config/variants.yaml.schema.json
+
+variant:
+  abbr: bs # lowercase letters and digits, single hyphens between
+  prefix: _v- # starts every name derived from a slug; keep the connector
+  baseBranch: slim # from origin/HEAD
+  watches: {}
+

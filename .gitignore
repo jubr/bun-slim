@@ -216,3 +216,7 @@ src/runtime/hawk_root.rs
 __pycache__/
 rustc-ice-*.txt
 fuzz-out/
+
+# bun-slim + variant-worktrees
+.vscode/variant-worktrees.sock
+_v-*
