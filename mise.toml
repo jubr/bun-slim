@@ -13,6 +13,7 @@ cmake = "3.30.5"
 mr-boxington = "2.0.0"
 # rust-toolchain.toml pins the nightly; the build also asks rustup for it.
 rust = { version = "nightly-2026-09-15", mr_boxington = true, profile = "minimal", components = "rust-src,llvm-tools", targets = "aarch64-apple-darwin" }
+"packslip:jubr/variant-worktrees" = "latest"
 
 [env]
 # Upstream LLVM clang does not find the macOS SDK on its own (host-cc steps compile without -isysroot).
