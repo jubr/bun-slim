@@ -38,6 +38,7 @@ import { writeIfChanged } from "./fs.ts";
 import { generateJsonByteClass } from "./jsonByteClass.ts";
 import type { Ninja } from "./ninja.ts";
 import { quote, quoteArgs } from "./shell.ts";
+import { slimJsStubArgs } from "./slim.ts";
 import { generateXmlByteClass } from "./xmlByteClass.ts";
 
 // The individual emit functions take these four params. Bundled to keep
@@ -881,6 +882,8 @@ function emitJsModules({ n, cfg, sources, o, dirStamp }: Ctx): void {
         cfg.typesDir,
         typesOnlyFlag(cfg, sources),
         `--webkit-version=${webkitVersionName(cfg.webkitVersion)}`,
+        ...(cfg.slim.includes("js_minify") ? ["--minify-whitespace"] : []),
+        ...slimJsStubArgs(cfg.slim),
       ]),
     },
   });

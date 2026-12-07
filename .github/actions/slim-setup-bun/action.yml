@@ -1,0 +1,20 @@
+name: slim setup-bun
+description: Install the Bun that runs the build scripts and codegen - the version in LATEST, the same one mise.toml reads.
+
+runs:
+  using: composite
+  steps:
+    # AIDEV-NOTE: LATEST is upstream's file (its bootstrap Bun) and moves with the base tag, so a sync rebase bumps CI, mise.toml
+    # and this together. oven-sh/setup-bun cannot read it itself: its bun-version-file only knows package.json,
+    # .bun-version and .tool-versions, and falls back to package.json's version (the one being built) for any other name.
+    - name: Bun version from LATEST
+      id: version
+      shell: bash
+      run: |
+        version="$(tr -d '[:space:]' < LATEST)"
+        [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::LATEST is not a release version: '$version'"; exit 1; }
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: ${{ steps.version.outputs.version }}

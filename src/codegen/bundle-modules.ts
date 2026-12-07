@@ -26,6 +26,15 @@ const CMAKE_BUILD_ROOT = process.argv[3];
 const TYPES_DIR = process.argv[4];
 const WEBKIT_VERSION = process.argv.find(arg => arg.startsWith("--webkit-version="))?.slice("--webkit-version=".length);
 
+// bun-slim (`--slim=js_minify`): bundle the modules without indentation and line breaks.
+const MINIFY_WHITESPACE = process.argv.includes("--minify-whitespace");
+// bun-slim (`--slim=http2,quic,...`): modules left out, `--slim-stub=<label>=<module>,<module>` (see scripts/build/slim.ts).
+const SLIM_STUBS = new Map<string, string>();
+for (const arg of process.argv) {
+  const m = /^--slim-stub=([^=]+)=(.*)$/.exec(arg);
+  if (m) for (const mod of m[2].split(",")) SLIM_STUBS.set(mod, m[1]);
+}
+
 const timeString = 'Bundled "src/js" for ' + (debug ? "development" : "production");
 console.time(timeString);
 
@@ -87,6 +96,10 @@ for (let i = 0; i < nativeStartIndex; i++) {
   try {
     const file = path.join(BASE, moduleList[i]);
     let input = fs.readFileSync(file, "utf8");
+    const slimLabel = SLIM_STUBS.get(moduleList[i].replace(/\.[jt]s$/, ""));
+    if (slimLabel) {
+      input = `function unavailable() { throw new Error(${JSON.stringify(`${slimLabel} is not available in this build (bun-slim)`)}); }\nexport default unavailable();\n`;
+    }
 
     if (!/\bexport\s+(?:function|class|const|default|{)/.test(input)) {
       if (input.includes("module.exports")) {
@@ -218,6 +231,7 @@ const config_cli = [
   "build",
   ...bundledEntryPoints,
   ...(debug ? [] : ["--minify-syntax", "--keep-names"]),
+  ...(!debug && MINIFY_WHITESPACE ? ["--minify-whitespace"] : []),
   "--root",
   TMP_DIR,
   "--target",
@@ -264,6 +278,8 @@ for (const entrypoint of bundledEntryPoints) {
         throw new Error(`Builtin Bundler: do not use import.meta.require() (in ${file_path}))`);
       })
       .replace(/return \$\nexport /, "return")
+      // minified whitespace: `return $export{...}` on one line
+      .replace(/return \$export\s*/, "return")
       .replace(/__intrinsic__/g, "@")
       .replace(/__no_intrinsic__/g, "") + "\n";
   captured = captured.replace(

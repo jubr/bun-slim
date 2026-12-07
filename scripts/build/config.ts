@@ -15,6 +15,7 @@ import { NODEJS_ABI_VERSION, NODEJS_V8_VERSION, NODEJS_VERSION } from "./deps/no
 import { WEBKIT_VERSION } from "./deps/webkit.ts";
 import { assert, BuildError } from "./error.ts";
 import { resolveMacosSdkPath } from "./macos-sdk.ts";
+import { resolveSlim, type SlimPart } from "./slim.ts";
 import { clangTargetArch, toolchainOverride } from "./tools.ts";
 import { cyan, dim, green } from "./tty.ts";
 
@@ -174,6 +175,21 @@ export interface Config {
    * `-Z time-passes` are recorded next to each crate (rust/run.ts). `--timings` reads both (timings.ts).
    */
   timeTrace: boolean;
+  /**
+   * Build the reduced-footprint `bun-standalone` binary used as the runtime
+   * for `bun build --compile` output. CLI subcommands (install/build/test/…)
+   * and the JS APIs they back are compiled out via the `standalone` cargo
+   * feature on `bun_runtime`; the C++ side is unchanged and dead code is dropped
+   * by `--gc-sections` + addrsig at link time. See docs/standalone-binary.md.
+   */
+  standalone: boolean;
+  /**
+   * What a standalone build calls itself in its own messages ("bun-slim v1.4.5-2"), for the places that say a command is
+   * not available. Empty: the build names itself `bun-alone`. Not part of `--version`.
+   */
+  variant: string;
+  /** bun-slim: the parts of the runtime the build leaves out (`--slim=`, see slim.ts). Empty: none. */
+  slim: readonly SlimPart[];
 
   // ─── Environment ───
   ci: boolean;
@@ -381,6 +397,11 @@ export interface PartialConfig {
   unifiedSources?: boolean;
   archiveDeps?: boolean;
   timeTrace?: boolean;
+  standalone?: boolean;
+  /** `--variant="bun-slim v1.4.5-2"`: see {@link Config.variant}. */
+  variant?: string;
+  /** `--slim=all`, `--slim=all,-ffi`, `--slim=image,check`: see slim.ts. */
+  slim?: string;
   ci?: boolean;
   buildkite?: boolean;
   webkit?: WebKitMode;
@@ -898,6 +919,7 @@ function resolveBase(partial: PartialConfig, host: Host, os: OS, arch: Arch, js:
 export type CodegenFields = Pick<
   Config,
   | "host"
+  | "slim"
   | "os"
   | "abi"
   | "x64"
@@ -1053,7 +1075,9 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
   // defaults to dlopen so both APIs share Apple's libsqlite3 (one library,
   // one POSIX-lock inode map — howtocorrupt.html §2.2.1); Linux/Windows
   // link the bundled amalgamation.
-  const staticSqlite = partial.staticSqlite ?? !darwin;
+  // bun-slim (`--slim=sqlite_dlopen`) takes the macOS default on Linux too: no bundled amalgamation.
+  const slim = resolveSlim(partial.slim);
+  const staticSqlite = partial.staticSqlite ?? (!darwin && !slim.includes("sqlite_dlopen"));
 
   // Static libatomic: on by default. Arch/Manjaro don't ship libatomic.a —
   // those users pass --static-libatomic=off. Not auto-detected: the link
@@ -1332,6 +1356,9 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     unifiedSources: partial.unifiedSources ?? true,
     archiveDeps: partial.archiveDeps ?? false,
     timeTrace: partial.timeTrace ?? false,
+    standalone: partial.standalone ?? false,
+    variant: partial.variant ?? "",
+    slim,
     ci,
     buildkite,
     webkit: partial.webkit ?? "prebuilt",
@@ -1650,15 +1677,27 @@ function computeBuildDirName(c: { debug: boolean; release: boolean; asan: boolea
  * without a circular import.
  */
 export function bunExeName(cfg: Config): string {
-  if (cfg.debug) return "bun-debug";
+  // `bun-standalone` is the reduced-footprint --compile runtime; it has the
+  // same debug/release/asan variants as the full binary. The base name
+  // changes so both can sit in one build dir / one CI artifact set.
+  const base = cfg.standalone ? "bun-standalone" : "bun";
+  if (cfg.debug) return `${base}-debug`;
   // Release variants — suffix encodes which features differ from plain release.
   // First match wins.
-  if (cfg.asan && cfg.valgrind) return "bun-asan-valgrind";
-  if (cfg.asan) return "bun-asan";
-  if (cfg.valgrind) return "bun-valgrind";
-  if (cfg.assertions) return "bun-assertions";
-  // Plain release: called bun-profile (the stripped one is `bun`).
-  return "bun-profile";
+  if (cfg.asan && cfg.valgrind) return `${base}-asan-valgrind`;
+  if (cfg.asan) return `${base}-asan`;
+  if (cfg.valgrind) return `${base}-valgrind`;
+  if (cfg.assertions) return `${base}-assertions`;
+  // Plain release: called <base>-profile (the stripped one is `<base>`).
+  return `${base}-profile`;
+}
+
+/**
+ * Basename of the stripped output (`bun` / `bun-standalone`). Kept separate
+ * from `bunExeName()` so callers don't reproduce the standalone branch.
+ */
+export function bunStrippedName(cfg: Config): string {
+  return cfg.standalone ? "bun-standalone" : "bun";
 }
 
 /**
@@ -1704,6 +1743,8 @@ export function formatConfig(cfg: Config, exe: string): string {
   }
   if (!cfg.codeGenerationFromStrings) features.push("code-generation-from-strings:off");
   if (!cfg.webAssembly) features.push("webassembly:off");
+  if (cfg.standalone) features.push("standalone");
+  if (cfg.slim.length > 0) features.push(`slim:${cfg.slim.join("+")}`);
   if (!cfg.canary) features.push("canary:off");
   // Non-default modes — show so you notice when a build is unusual.
   if (cfg.webkit !== "prebuilt") features.push(`webkit:${cfg.webkit}`);

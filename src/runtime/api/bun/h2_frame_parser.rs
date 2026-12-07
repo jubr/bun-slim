@@ -1,4 +1,7 @@
 //! HTTP/2 frame parser.
+// The JS side is left out of the bun-slim build (`--slim=http2`), so the Rust it calls through js2native is unused.
+#![cfg_attr(cfg_slim_http2, allow(dead_code))]
+
 #![allow(
     non_camel_case_types,
     non_upper_case_globals,
