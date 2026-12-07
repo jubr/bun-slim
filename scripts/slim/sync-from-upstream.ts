@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * sync-from-upstream: bring this patch repository up to the newest upstream Bun release. Run from the
- * maintaining-slim-patchsets skill (.claude/skills/maintaining-slim-patchsets/SKILL.md).
+ * maintaining-slim-patchsets skill (.agents/skills/maintaining-slim-patchsets/SKILL.md).
  *
  *   bun scripts/slim/sync-from-upstream.ts [--dry-run] [--push] [--tag bun-vX.Y.Z] [--continue] [--no-sync] [--pr-only]
  *
@@ -11,7 +11,7 @@
  *    shares the fork network's objects, so nothing is uploaded; no workflow listens to tags, so no build starts.
  *    `git push origin <tag>` is the fallback. A branch with the tag's name (`bun-vX.Y.Z`, at the tag) is created too:
  *    it is the base of the permanent draft PR, so the PR shows the patch set against exactly that upstream release.
- * 4. `slim` is rebased onto the tag with `git rebase -i --onto <tag> <old tag> slim`: the tooling, standalone and slim series
+ * 4. `slim` is rebased onto the tag with `git rebase -i --onto <tag> <old tag> slim`: the tooling, build and slim series
  *    are replayed commit by commit (see README.md); the commits with `[skip ci]` (size tables) are dropped. The old tip
  *    stays as `slim-on-<old tag>`. README.BUN.md is refreshed from the tag (fixup into its tooling commit).
  *    A conflict stops the script: resolve it like any rebase conflict, `git rebase --continue`, then run again with --continue.

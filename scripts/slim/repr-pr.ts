@@ -2,7 +2,7 @@
 /**
  * repr-pr: representative pull requests for the changes of `slim`, one per release candidate. `slim` is rebased and
  * force-pushed, so its history cannot show what a change was; a pull request can. Run from the maintaining-slim-patchsets skill
- * (.claude/skills/maintaining-slim-patchsets/SKILL.md).
+ * (.agents/skills/maintaining-slim-patchsets/SKILL.md).
  *
  *   bun scripts/slim/repr-pr.ts create --slug <slug> --title "<what changes>" [--from slim] [--n <N>] [--push] [--dry-run]
  *   bun scripts/slim/repr-pr.ts release --head <branch> --tag bun-slim-v<version>-<N> [--dry-run]
@@ -121,7 +121,7 @@ function create() {
   const body = [
     `What release **v${version}-${n}** of bun-slim changes against v${version}${n > 0 ? `-${n - 1}` : ""}: \`${prev}\` ← \`${branch}\`.`,
     "",
-    `\`${branch}\` is the clean rebased tooling, bun-standalone and slim series (its first-parent chain), with a merge of \`${prev}\` on top that changes no file and makes this diff the difference between the two releases. Merging is releasing: run **slim-build** on \`slim\` with \`ref\` = this branch and \`release\`; the workflow then comments, appends " [merged]" to the title and closes this PR. Do not merge it on GitHub (the \`slim-do-not-merge\` check fails on it).`,
+    `\`${branch}\` is the clean rebased tooling, build and slim series (its first-parent chain), with a merge of \`${prev}\` on top that changes no file and makes this diff the difference between the two releases. Merging is releasing: run **slim-build** on \`slim\` with \`ref\` = this branch and \`release\`; the workflow then comments, appends " [merged]" to the title and closes this PR. Do not merge it on GitHub (the \`slim-do-not-merge\` check fails on it).`,
     "",
     `The whole patch set against upstream is the permanent draft PR from \`slim\`.`,
   ].join("\n");
