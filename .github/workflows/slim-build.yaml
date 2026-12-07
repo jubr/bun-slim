@@ -14,9 +14,11 @@ name: slim-build
 #                           its notes; the same table goes to the top of README.md (commit with [skip ci]).
 #   packslip                after the release: signs it (slim-packslip.yaml, a reusable workflow).
 #
-# A release is made from `slim` or from the branch of a representative release PR (bun-slim-v<version>-<N>-<slug>, made by
-# scripts/slim/repr-pr.ts): then the PR is closed with " [merged]" and a comment that links the release, the size table still goes
-# to `slim`, and packslip runs on `slim`.
+# Every run is a run of `slim`: caches are only readable from the ref that saved them and from the default branch, so a run on a
+# feature branch would start cold. What is built is the `ref` input: empty is `slim` itself, or the branch of a representative
+# release PR (bun-slim-v<version>-<N>-<slug>, made by scripts/slim/repr-pr.ts), which the jobs check out. With `release` that PR
+# is then closed with " [merged]" and a comment that links the release.
+#   gh workflow run slim-build.yaml --ref slim -f ref=bun-slim-v1.4.5-3-feat-x -f release=true
 #
 # The history of `slim` is three series on top of the upstream tag: tooling (A), bun-standalone as the PR has it (B), slim (C).
 # Each level is built after resetting the tree to the end of its series (.github/scripts/slim/lib.sh `level_rev`):
@@ -29,6 +31,10 @@ name: slim-build
 on:
   workflow_dispatch:
     inputs:
+      ref:
+        description: Branch or commit to build (a release PR's branch); empty builds slim. Run the workflow itself on slim.
+        type: string
+        default: ""
       prep:
         description: Run the cache prep job on this ref (it runs on the default branch and the schedule anyway)
         type: boolean
@@ -53,7 +59,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: slim-build-${{ github.ref }}
+  group: slim-build-${{ github.ref }}-${{ inputs.ref }}
   cancel-in-progress: false
 
 # The dependency cache holds what scripts/build downloads: vendor/ and the extracted prebuilts, the macOS SDK. Not the
@@ -83,6 +89,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 1
 
       # The Bun in LATEST (also mise.toml's), not a number written here: a rebase onto a new tag moves it.
@@ -124,9 +131,11 @@ jobs:
     outputs:
       version: ${{ steps.next.outputs.version }}
       n: ${{ steps.next.outputs.n }}
+      sha: ${{ steps.next.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 1
           sparse-checkout: package.json
           sparse-checkout-cone-mode: false
@@ -137,20 +146,28 @@ jobs:
         id: next
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILD_REF: ${{ inputs.ref || github.ref_name }}
         run: |
+          if [[ "$GITHUB_REF" != refs/heads/slim ]]; then
+            echo "::error::run slim-build on slim (its caches are the ones every build can read): gh workflow run slim-build.yaml --ref slim -f ref=$GITHUB_REF_NAME"
+            exit 1
+          fi
           version="$(jq -r .version package.json)"
           prefix="bun-slim-v${version}-"
           last="$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$prefix" --jq '.[].ref' |
             sed "s#^refs/tags/$prefix##" | grep -E '^[0-9]+$' | sort -n | tail -1 || true)"
           n=$(( ${last:--1} + 1 ))
           # A representative release branch (scripts/slim/repr-pr.ts) names the release it becomes.
-          if [[ "$GITHUB_REF_NAME" =~ ^bun-slim-v([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)-.+$ ]] &&
+          if [[ "$BUILD_REF" =~ ^bun-slim-v([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)-.+$ ]] &&
             [[ "${BASH_REMATCH[1]}" != "$version" || "${BASH_REMATCH[2]}" != "$n" ]]; then
-            echo "::error::$GITHUB_REF_NAME is the branch of v${BASH_REMATCH[1]}-${BASH_REMATCH[2]}, but the next release is v${version}-${n}"
+            echo "::error::$BUILD_REF is the branch of v${BASH_REMATCH[1]}-${BASH_REMATCH[2]}, but the next release is v${version}-${n}"
             exit 1
           fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "n=$n" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$version"
+            echo "n=$n"
+            echo "sha=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
           echo "bun-slim-v${version}-${n}" >> "$GITHUB_STEP_SUMMARY"
 
   build:
@@ -195,6 +212,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          # The commit the plan job resolved from `ref` (or slim).
+          ref: ${{ needs.plan.outputs.sha }}
           # The three series are a few dozen commits; level_rev looks at the last 400.
           fetch-depth: 400
 
@@ -210,7 +229,7 @@ jobs:
           source .github/scripts/slim/lib.sh
           short() { printf '%s' "$1" | cut -c1-10; }
           git log --oneline -1 "$(level_rev orig)"; git log --oneline -1 "$(level_rev alone)"; git log --oneline -1 "$(level_rev slim)"
-          git=GIT"$(short "$GITHUB_SHA")"
+          git=GIT"$(short "$(git rev-parse HEAD)")"
           {
             echo "build_deps_prefix=slim-deps-${{ matrix.host }}-"
             echo "build_deps=slim-deps-${{ matrix.host }}-DEP$(short '${{ hashFiles('scripts/build/deps/**', 'scripts/build/ci-images/spec.ts', 'scripts/build/macos-sdk.ts', 'scripts/build/download.ts') }}')"
@@ -373,7 +392,7 @@ jobs:
           {
             echo "### ${{ matrix.target }}"
             jq -r '"| orig | alone | slim |\n| ---: | ---: | ---: |\n| \(.orig // "n/a") | \(.alone) | \(.slim) |"' "dist/sizes-${{ matrix.target }}.json"
-            echo "- commit: \`${GITHUB_SHA::10}\`"
+            echo "- commit: \`$(git rev-parse --short=10 HEAD)\`"
             echo "- compiled in this run: ${{ steps.need.outputs.compile }}"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -413,6 +432,8 @@ jobs:
       cancel-in-progress: false
     env:
       TAG: bun-slim-v${{ needs.plan.outputs.version }}-${{ needs.plan.outputs.n }}
+      # The commit that was built; the release tag is made there. The jobs' tooling and the README are slim's.
+      BUILT_SHA: ${{ needs.plan.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -447,22 +468,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$TAG" dist/*.zip dist/SHA256SUMS dist/bun-dist-standalone-slim-sizes.json \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --latest --notes-file notes.md
+            --repo "$GITHUB_REPOSITORY" --target "$BUILT_SHA" --title "$TAG" --latest --notes-file notes.md
           echo "published $TAG" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # AIDEV-NOTE: [skip ci], and README.md is outside this workflow's push paths anyway. The table is committed to `slim`,
-      # whichever ref the release was made from (a representative release branch is cut without the size-table commits).
+      # AIDEV-NOTE: [skip ci], and README.md is outside this workflow's push paths anyway. The release job runs on slim, so the
+      # table is committed to the tip of slim whichever ref was built (a representative release branch has no size-table commits).
       - name: Put the size table in README.md
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if [[ "$GITHUB_REF_NAME" != slim ]]; then
-            git checkout -q -- README.md
-            git fetch --depth=1 origin slim
-            git checkout -q -B slim FETCH_HEAD
-            bun scripts/slim/markdownify-sizes.ts --sizes sizes --version "${{ needs.plan.outputs.version }}" --n "${{ needs.plan.outputs.n }}" \
-              --notes "$RUNNER_TEMP/notes-unused.md" --readme README.md
-          fi
           git add README.md
           if git diff --cached --quiet; then echo "README.md already has this table"; exit 0; fi
           git commit -m "docs: size table of $TAG [skip ci]"
@@ -472,17 +486,18 @@ jobs:
       # The merge of the representative PR (scripts/slim/repr-pr.ts): comment, " [merged]" in the title, close. The release is out
       # already, so a failure here is a warning, not a failed release (the PR can be closed by hand).
       - name: Close the representative PR
-        if: github.ref_name != 'slim'
+        if: inputs.ref != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bun scripts/slim/repr-pr.ts release --head "$GITHUB_REF_NAME" --tag "$TAG"
+          BUILT_REF: ${{ inputs.ref }}
+        run: bun scripts/slim/repr-pr.ts release --head "$BUILT_REF" --tag "$TAG"
 
   # The signed packslip of the release, written by its own workflow (also dispatchable for a tag that exists).
   packslip:
     name: Packslip
     needs: [plan, release]
-    if: ${{ !cancelled() && needs.release.result == 'success' && github.ref_name == 'slim' }}
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: write
       id-token: write
@@ -490,19 +505,3 @@ jobs:
     uses: ./.github/workflows/slim-packslip.yaml
     with:
       tag: bun-slim-v${{ needs.plan.outputs.version }}-${{ needs.plan.outputs.n }}
-
-  # slim-packslip.yaml signs and uploads only on `slim` (it is the identity of the signature), so a release made from another
-  # branch (a representative one) has it run there. A token's workflow_dispatch does start a run.
-  packslip-on-slim:
-    name: Packslip (run on slim)
-    needs: [plan, release]
-    if: ${{ !cancelled() && needs.release.result == 'success' && github.ref_name != 'slim' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Dispatch slim-packslip on slim
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run slim-packslip.yaml --repo "$GITHUB_REPOSITORY" --ref slim -f tag="bun-slim-v${{ needs.plan.outputs.version }}-${{ needs.plan.outputs.n }}"

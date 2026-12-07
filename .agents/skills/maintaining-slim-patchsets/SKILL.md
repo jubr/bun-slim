@@ -42,13 +42,16 @@ bun scripts/slim/repr-pr.ts release --head <branch> --tag bun-slim-vX.Y.Z-N     
   local branch. With `--push`: makes the branch `bun-slim-vX.Y.Z-<N-1>` at the previous release's tag if missing (for N = 0 the
   base is `bun-vX.Y.Z`), force-pushes the branch (no workflow runs on it), opens or updates the draft PR
   **`[vX.Y.Z-N] <what changes>`**: base `bun-slim-vX.Y.Z-<N-1>`, head the branch. Run it again after a rebase: same PR.
-- Never merge it on GitHub (`slim-do-not-merge` fails on `bun-slim-v*` heads). **Merging is releasing**: dispatch `slim-build` on the
-  branch with `release`. `plan` fails if the branch's `X.Y.Z-N` is not the next release. After the release the `release` job runs
-  `repr-pr.ts release`: comment `released as [bun-slim-vX.Y.Z-N](release url)` (first: if closing fails the PR still says what became
+- Never merge it on GitHub (`slim-do-not-merge` fails on `bun-slim-v*` heads). **Merging is releasing**: dispatch `slim-build` **on `slim`** with
+  `-f ref=<branch> -f release=true` (`gh workflow run slim-build.yaml --ref slim -f ref=bun-slim-vX.Y.Z-N-<slug> -f release=true`).
+  `plan` fails if the branch's `X.Y.Z-N` is not the next release, or if the run is not on `slim`. After the release the `release` job runs
+  `repr-pr.ts release`: comment `Released as [bun-slim-vX.Y.Z-N](release url)` (first: if closing fails the PR still says what became
   of it), title + ` [merged]`, close. A PR's head cannot be changed on GitHub; it need not be: the branch is at the commit the tag was made
   from (the script warns if not), so the closed PR shows `bun-slim-vX.Y.Z-<N-1>..bun-slim-vX.Y.Z-N`. Failure there is a warning only.
-- From a branch other than `slim` the release job puts the size table on `slim` (`[skip ci]`) and `packslip-on-slim` dispatches
-  `slim-packslip.yaml` on `slim` (signing is only on `slim`).
+- **All builds run on `slim`** (workflow input `ref` = what to build; empty = slim). Reason: GitHub lets a run read only caches saved by
+  its own ref and by the default branch, so runs on feature branches started cold (deps, LLVM, ccache) and their caches served nobody. The
+  jobs after `plan` check out `plan`'s `sha` (the resolved `ref`); `prep` checks out `ref` and runs on every dispatch on `slim`; the
+  release tag is made at that `sha`; the size table is committed to `slim`; packslip is called as before (it runs on `slim`).
 - Do not push to `slim` casually: a push that touches the workflow, `.github/scripts/slim/*`, `.github/actions/slim-*` or
   `scripts/slim/*.ts` starts a full build (hours). Say so before pushing.
 
@@ -128,7 +131,7 @@ Jobs: `prep` -> `plan` -> `build` (matrix of 4) -> `release` (on request).
   stream (1.3 GiB, 340 MiB cached, own cache `slim-llvm-<ARCH>-v<version>-<hash of the action>`; a program the build needs goes in the list there).
   `llvm-only: true` (a darwin run that compiles nothing and only needs `llvm-objdump`) skips apt and rustup. Measured in docker on arm64:
   mise installing the whole release 132 s and 12 GiB (not cacheable); the cut-down extract 8 s; cache save 1.1 s, restore 1.2 s. Runs on `slim`, the schedule (`17 4 */5 * *`, keeps the cache alive) and on request.
-  Caches are readable only from their ref and the default branch, hence "prep on the default branch".
+  Caches are readable only from their ref and the default branch, hence "prep on the default branch" and why every build is a run of `slim`.
 - **plan**: `version` = `package.json` version, `n` = next free build number from existing `bun-slim-v<version>-*` tags.
   Artifact names are `bun-alone-<target>-v<version>-<n>`, `bun-slim-<target>-v<version>-<n>` (`target` = `linux-x64`, `linux-arm64`,
   `darwin-x64`, `darwin-arm64`).
@@ -153,14 +156,14 @@ Jobs: `prep` -> `plan` -> `build` (matrix of 4) -> `release` (on request).
   The size table is made from the artifacts of the run only (nothing is persisted in git).
 - **release** (`workflow_dispatch` input `release`): downloads the artifacts, `scripts/slim/markdownify-sizes.ts` writes the release notes (why +
   size table) and rewrites the table between `<!-- slim-sizes:start -->` / `<!-- slim-sizes:end -->` at the top of `README.md`,
-  `gh release create bun-slim-v<version>-<n> --latest` (a normal release, not a prerelease), commits the README table to `slim` with `[skip ci]` (from whichever ref the
-  release was made), and from a non-`slim` ref closes its release PR (`repr-pr.ts release`).
+  `gh release create bun-slim-v<version>-<n> --latest` (a normal release, not a prerelease), commits the README table to `slim` with `[skip ci]` (the release job runs on `slim`), and when
+  `ref` was given closes its release PR (`repr-pr.ts release`).
   The release also has `bun-dist-standalone-slim-sizes.json` (`markdownify-sizes.ts --json`: `{tag, version, n, targets: {<target>: {orig, alone, slim}}}`).
 - **packslip** (`.github/workflows/slim-packslip.yaml`, reusable + dispatchable with `tag`; slim-build calls it after `release`): downloads the
   eight zips and the sizes json from the release, writes a `release.toml` (platform, variant `alone`|`slim` and `bin` per zip; extension
   `github.com/jubr/bun-slim` with `"bun-upstream-<target>-v<version>-size" = <orig bytes>` for every target with an orig size), signs with
   `jdx/packslip` (job without `contents: write`), and the next job uploads `packslip.sigstore.json`. `artifacts[].size` is the zip size.
-  Only on `slim` (a release from another branch has it dispatched on `slim`). Check a manifest locally with a release binary of packslip: `packslip keygen --out k`, then `packslip create ... --manifest
+  Only on `slim`, which is where every build runs. Check a manifest locally with a release binary of packslip: `packslip keygen --out k`, then `packslip create ... --manifest
   release.toml --key k --no-log -- dist/*.zip` and `packslip show`.
 - Runners: `linux-x64` on `ubuntu-24.04` (verify runs the binary), `linux-arm64`, `darwin-x64`, `darwin-arm64` on `ubuntu-24.04-arm`.
 - The Bun that runs the build comes from `.github/actions/slim-setup-bun` (reads `LATEST`, then `oven-sh/setup-bun`); `setup-bun`'s own
@@ -168,7 +171,7 @@ Jobs: `prep` -> `plan` -> `build` (matrix of 4) -> `release` (on request).
 - darwin is cross-compiled from Linux (`darwinCross` in `scripts/build/config.ts`: clang `--target`, Apple SDK fetched by
   `scripts/build/macos-sdk.ts`, `ld64.lld`); the binary cannot run, so verify is static (`file`, `llvm-objdump` minos/sdk/dylibs).
 - Upstream's `release.yml` is not used (signs, S3, npm, only in the `oven-sh` org).
-- Concurrency: `slim-build-<ref>` (no cancel) and `slim-release`.
+- Concurrency: `slim-build-<ref>-<input ref>` (no cancel) and `slim-release`.
 
 ### Verify (`slim/verify.sh`)
 
@@ -196,7 +199,8 @@ tree with tracked changes. Compare sizes with `wc -c`.
 ## Release checklist
 
 1. `level_rev` prints three different commits; the history has the three series.
-2. `repr-pr.ts create ... --push` (the release PR), then dispatch `slim-build` **on that branch** with `release=true`, wait for green.
-   (A push to `slim` starts a build too; a release from `slim` itself still works and has no release PR.)
+2. `repr-pr.ts create ... --push` (the release PR), then `gh workflow run slim-build.yaml --ref slim -f ref=<that branch> -f release=true`,
+   wait for green. (A push to `slim` starts a build too, unless its last commit says `[skip ci]`; a release of `slim` itself, `ref` empty,
+   has no release PR.)
 3. The release is a normal (non-prerelease, `--latest`) release `bun-slim-v<version>-<n>` with eight zips + `SHA256SUMS`; notes carry the explanation and the table.
 4. Never merge PR #1 or a release PR on GitHub; a human owns every other merge.

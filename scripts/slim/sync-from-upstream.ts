@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 /**
  * sync-from-upstream: bring this patch repository up to the newest upstream Bun release. Run from the
- * maintaining-slim-patchsets skill (.claude/skills/maintaining-slim-patchsets/SKILL.md).
+ * maintaining-slim-patchsets skill (.agents/skills/maintaining-slim-patchsets/SKILL.md).
  *
  *   bun scripts/slim/sync-from-upstream.ts [--dry-run] [--push] [--tag bun-vX.Y.Z] [--continue] [--no-sync] [--pr-only]
  *

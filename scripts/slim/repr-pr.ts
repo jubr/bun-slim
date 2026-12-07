@@ -2,7 +2,7 @@
 /**
  * repr-pr: representative pull requests for the changes of `slim`, one per release candidate. `slim` is rebased and
  * force-pushed, so its history cannot show what a change was; a pull request can. Run from the maintaining-slim-patchsets skill
- * (.claude/skills/maintaining-slim-patchsets/SKILL.md).
+ * (.agents/skills/maintaining-slim-patchsets/SKILL.md).
  *
  *   bun scripts/slim/repr-pr.ts create --slug <slug> --title "<what changes>" [--from slim] [--n <N>] [--push] [--dry-run]
  *   bun scripts/slim/repr-pr.ts release --head <branch> --tag bun-slim-v<version>-<N> [--dry-run]
@@ -20,8 +20,8 @@
  *              title [v<version>-<N>] <what changes>
  *          Its diff is what the release changes. The PR never merges on GitHub (the slim-do-not-merge check fails on it): the
  *          release is the merge. Run again after the branch is rebased and it is force-pushed (--force-with-lease).
- * release  After a release made from that branch (slim-build, `release` on): the PR whose head is the branch gets the comment
- *          "released as [bun-slim-v<version>-<N>](release url)", its title " [merged]" appended, and is closed, in that order.
+ * release  After a release of that branch (slim-build run on slim with `ref` = the branch and `release` on): the PR whose head
+ *          is the branch gets the comment "Released as [bun-slim-v<version>-<N>](release url)", its title " [merged]" appended, and is closed, in that order.
  *          GitHub cannot change the head of a PR; it does not need to: the branch is at the commit the release tag points at,
  *          so bun-slim-v<version>-<N-1>..bun-slim-v<version>-<N> is what the closed PR shows. Run it by the release job.
  */
@@ -112,7 +112,8 @@ function create() {
     const commit = out("gh", ["api", `repos/${repo}/git/tags/${sha}`, "--jq", ".object.sha"], true) || sha; // an annotated tag points at a tag object
     run("gh", ["api", "-X", "POST", `repos/${repo}/git/refs`, "-f", `ref=refs/heads/${prev}`, "-f", `sha=${commit}`]);
   }
-  // No workflow listens to this branch: slim-build's push trigger is `slim` only.
+  // No workflow listens to this branch: slim-build's push trigger is `slim` only. It is built by a run on slim (`ref` input), which
+  // is where the caches are.
   // The lease compares with the remote-tracking ref: have it, so that running this again after a rebase may overwrite the branch.
   spawnSync("git", ["fetch", "-q", "origin", `+refs/heads/${branch}:refs/remotes/origin/${branch}`], { stdio: "ignore" });
   run("git", ["push", "--force-with-lease", "origin", `refs/heads/${branch}:refs/heads/${branch}`]);
@@ -120,13 +121,14 @@ function create() {
   const body = [
     `What release **v${version}-${n}** of bun-slim changes against v${version}${n > 0 ? `-${n - 1}` : ""}: \`${prev}\` ← \`${branch}\`.`,
     "",
-    `\`${branch}\` is the clean rebased tooling, bun-standalone and slim series (its first-parent chain), with a merge of \`${prev}\` on top that changes no file and makes this diff the difference between the two releases. Merging is releasing: run **slim-build** on this branch with \`release\`; the workflow then comments, appends " [merged]" to the title and closes this PR. Do not merge it on GitHub (the \`slim-do-not-merge\` check fails on it).`,
+    `\`${branch}\` is the clean rebased tooling, bun-standalone and slim series (its first-parent chain), with a merge of \`${prev}\` on top that changes no file and makes this diff the difference between the two releases. Merging is releasing: run **slim-build** on \`slim\` with \`ref\` = this branch and \`release\`; the workflow then comments, appends " [merged]" to the title and closes this PR. Do not merge it on GitHub (the \`slim-do-not-merge\` check fails on it).`,
     "",
     `The whole patch set against upstream is the permanent draft PR from \`slim\`.`,
   ].join("\n");
   const open = out("gh", ["pr", "list", "--repo", repo, "--head", branch, "--state", "open", "--json", "number", "--jq", ".[0].number"], true);
   if (open) run("gh", ["pr", "edit", open, "--repo", repo, "--base", prev, "--title", title, "--body", body]);
   else run("gh", ["pr", "create", "--repo", repo, "--draft", "--head", branch, "--base", prev, "--title", title, "--body", body]);
+  console.log(`release it: gh workflow run slim-build.yaml --repo ${repo} --ref slim -f ref=${branch} -f release=true`);
 }
 
 // ── release ────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -141,7 +143,7 @@ function release() {
   if (released && released !== oid) console.log(`::warning::${head} (${oid.slice(0, 10)}) is not the commit ${tag} was made from (${released.slice(0, 10)})`);
 
   // The comment comes first: if closing then fails, the PR still says what became of it.
-  run("gh", ["pr", "comment", num, "--repo", repo, "--body", `released as [${tag}](${releaseUrl(tag)})`]);
+  run("gh", ["pr", "comment", num, "--repo", repo, "--body", `Released as [${tag}](${releaseUrl(tag)})`]);
   if (!title.endsWith(" [merged]")) run("gh", ["pr", "edit", num, "--repo", repo, "--title", `${title} [merged]`]);
   run("gh", ["pr", "close", num, "--repo", repo]);
 }

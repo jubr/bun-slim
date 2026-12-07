@@ -59,7 +59,7 @@ a fixup into theirs; `slim` is a rebased branch, force-pushed. `.github/scripts/
 of the series, and refuses a history where they cannot be told apart or where the tooling differs between them.
 
 Files of ours that do not belong to the source: scripts in `scripts/slim/`, documentation in `docs/slim/`, the maintainer
-skill in `.claude/skills/maintaining-slim-patchsets/`, workflows and actions that start with `slim-`, CI scripts in
+skill in `.agents/skills/maintaining-slim-patchsets/`, workflows and actions that start with `slim-`, CI scripts in
 `.github/scripts/slim/`.
 
 ### Keeping up with upstream
@@ -83,7 +83,7 @@ bun scripts/slim/sync-from-upstream.ts [--dry-run] [--push]
    to `slim` can start the build.
 
 `slim` is rewritten by this, so do not base work on it; open a pull request against it. The maintainer skill
-([`.claude/skills/maintaining-slim-patchsets/SKILL.md`](.claude/skills/maintaining-slim-patchsets/SKILL.md)) has the details.
+([`.agents/skills/maintaining-slim-patchsets/SKILL.md`](.agents/skills/maintaining-slim-patchsets/SKILL.md)) has the details.
 
 ### One pull request per release
 
@@ -103,13 +103,16 @@ bun scripts/slim/repr-pr.ts create --slug feat-repr-prs --title "ci: create repr
   **`[v1.4.5-3] ci: create representative PRs for slim changes`**: the diff is exactly what that release changes. (A PR needs
   a branch for its base, so the branch `bun-slim-v1.4.5-2` is made at the tag when it is missing.) Rebase the branch, run
   `create` again, and the same PR is force-updated.
-- It never merges on GitHub (`slim-do-not-merge`). **Merging is releasing**: run `slim-build` on the branch with `release`. The
-  tag `bun-slim-v1.4.5-3` is made at the branch's commit, and the workflow then comments
-  `released as [bun-slim-v1.4.5-3](…/releases/tag/bun-slim-v1.4.5-3)` on the PR (first), appends ` [merged]` to its title, and
+- It never merges on GitHub (`slim-do-not-merge`). **Merging is releasing**: run `slim-build` **on `slim`** with `ref` = the branch and `release`
+  (`gh workflow run slim-build.yaml --ref slim -f ref=bun-slim-v1.4.5-3-feat-repr-prs -f release=true`). The tag
+  `bun-slim-v1.4.5-3` is made at the branch's commit, and the workflow then comments
+  `Released as [bun-slim-v1.4.5-3](…/releases/tag/bun-slim-v1.4.5-3)` on the PR (first), appends ` [merged]` to its title, and
   closes it. GitHub cannot change the head of a PR; the branch is the release commit, so the closed PR shows
   `bun-slim-v1.4.5-2..bun-slim-v1.4.5-3`. The branch stays.
-- The size table goes to `slim` whichever branch the release was made from, and the packslip workflow runs on `slim` (the
-  identity of the signature).
+- Every build is a run of `slim`, never of a feature branch: a run can only read caches saved by its own ref and by the default
+  branch, so on a branch the dependency, LLVM and ccache caches would start cold (and what they save is invisible to every other
+  branch). The jobs check out `ref`; prep, the size table and packslip (the identity of the signature) are `slim`'s. The
+  workflow refuses to run on another ref.
 - PR #1 (patch set against upstream) and these PRs (release against release) together are the history; `slim` itself keeps none.
 
 ### Builds and releases
@@ -151,6 +154,18 @@ SDK fetched at configure time, `ld64.lld`), as upstream does for its own release
 
 Upstream's own [Release workflow](.github/workflows/release.yml) is not reused: it signs, uploads to S3, publishes to npm
 and Homebrew, and only runs in the `oven-sh` organisation.
+
+## Agent skills + Cavekit
+
+Slim-only skills live in [`.agents/skills/`](.agents/skills/), not under [`.claude/`](.claude/).
+Upstream Bun owns `.claude` (its skills, hooks, and commands).
+Putting slim's skills there would mix the two trees, and a rebase onto a new tag could drop or conflict with ours.
+`.agents` keeps the slim layer separate.
+
+Ultra-concise SDD-Framework [cavekit](https://github.com/juliusbrussee/cavekit) is installed in `.agents/skills/`.
+The decisions that keep this patch set rebasable sit in one [`SPEC.md`](SPEC.md) at the worktree root, compressed the way [`FORMAT.md`](FORMAT.md) describes, so a change does not start by re-reading a long prose skill.
+The nine skills (`ck-spec`, `ck-build`, `ck-check`, `ck-grill`, `ck-research`, `ck-review`, `ck-deepen`, `ck-caveman`, `ck-backprop`) are the upstream files, with each skill name and its cross-references prefixed `ck-`.
+[`maintaining-slim-patchsets`](.agents/skills/maintaining-slim-patchsets/SKILL.md) also lives there.
 
 ---
 
