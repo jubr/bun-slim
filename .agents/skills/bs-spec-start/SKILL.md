@@ -28,7 +28,6 @@ If scope is unclear before proposing, MUST read skill `ck-grill` first.
 
 - If not in `mise hook-env`: Always `mise x -- …` for `variant`, `bun`, `gh`, and other project tools.
   This applies to all command invocations in this file. Also note `mise` manages env vars for child processes.
-- Do not run the OpenSpec CLI. This repo has no Taskfile. Do not invent `task` commands.
 
 ## Steps
 
