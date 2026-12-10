@@ -20,7 +20,6 @@ Ship `$slug` through the Actions runs GitHub starts for the feature branch. Assu
 
 - If not in `mise hook-env`: Always `mise x -- …` for `variant`, `bun`, `gh`, and other project tools.
   This applies to all command invocations in this file. Also note `mise` manages env vars for child processes.
-- Do not run the OpenSpec CLI. This repo has no Taskfile.
 - `variant -s $slug watch` may be required for a live stack. `variant -s $slug down` stops the watches and leaves schemas. `variant -s $slug deprovision` also drops that slug's schemas. Do not deprovision or implode in this skill.
 - Git: commit only when the user asked or when fixing CI requires a new commit; never `--no-verify` unless explicitly requested. Stop and ask when non-trivial uncommitted work is present. Product-code pushes must not use `[skip ci]`.
 - Do not run `gh pr merge`. Do not run `gh workflow run slim-build.yaml`. Do not push to `slim`.
