@@ -50,7 +50,6 @@ On warn: still do the full Reads (the gate is not waived), but tell the user and
 
 - If not in `mise hook-env`: Always `mise x -- …` for `variant`, `bun`, `gh`, and other project tools.
   This applies to all command invocations in this file. Also note `mise` manages env vars for child processes.
-- Do not run the OpenSpec CLI. This repo has no Taskfile. Do not run `task check:*` or `task format:write`.
 - `variant -s $slug watch` may be required for UI or tests. `variant -s $slug down` stops the watches and leaves schemas and the worktree. `variant -s $slug deprovision` also drops that slug's schemas.
 
 ## Loop
