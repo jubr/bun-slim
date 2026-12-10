@@ -17,7 +17,6 @@ Before writing tests or editing production code, **Read** each file below **in f
 | Doc                   | Relative path                                        | Why read                                              |
 | --------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
 | Spec                  | `SPEC.md`                                            | Requirements, constraints, the slice's §T rows       |
-| Spec encoding         | `FORMAT.md`                                          | Section order, caveman, pipe tables                   |
 | Patch-set workflow    | `.agents/skills/maintaining-slim-patchsets/SKILL.md` | Series subjects, commits, branch, PR                  |
 | Build skill           | `.agents/skills/ck-build/SKILL.md`                   | Task loop — do not restate                            |
 | TDD skill             | `.agents/skills/tdd/SKILL.md`                        | Red-green-refactor for every testable behavior change |
