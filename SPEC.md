@@ -93,7 +93,7 @@ T4|x|bootstrap-vw-skills: write `bs-spec-iterate` from `vw-spec-iterate` @ `f9bb
 T5|x|bootstrap-vw-skills: write `bs-spec-pipeline` from `vw-spec-pipeline` @ `f9bbc1bb`. PR base `slim`|V19,V23
 T6|x|bootstrap-vw-skills: write `bs-spec-wrapup` from `vw-spec-wrapup` @ `f9bbc1bb`. close-out = `ck-check`|V19,V20,V24
 T7|x|bootstrap-vw-skills: copy `tdd/` verbatim from `/Users/1000060011/jb/priv/vw/_v-mcp-variant-chat/.agents/skills/tdd` @ `f9bbc1bb`. name stays `tdd`|V21
-T8|.|bootstrap-vw-skills: README Agent skills section names `bs-spec-*` + `tdd`. `I.spec` list matches the directories|V19,V21,I.spec
+T8|x|bootstrap-vw-skills: README Agent skills section names `bs-spec-*` + `tdd`. `I.spec` list matches the directories|V19,V21,I.spec
 
 ## §B BUGS
 id|date|cause|fix
