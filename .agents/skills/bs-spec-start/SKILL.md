@@ -17,7 +17,6 @@ Before proposing, branching, or writing tests/code, **Read** each file below **i
 | Doc                     | Relative path                                              | Why read                                      |
 | ----------------------- | ---------------------------------------------------------- | --------------------------------------------- |
 | Spec                    | `SPEC.md`                                                  | Requirements, constraints, tasks              |
-| Spec encoding           | `FORMAT.md`                                                | Section order, caveman, pipe tables           |
 | Patch-set workflow      | `.agents/skills/maintaining-slim-patchsets/SKILL.md`       | Series subjects, commits, branch, PR, no casual push to `slim` |
 | Bun source map          | `AGENTS.md`                                                | Only when the slice touches Bun source        |
 
