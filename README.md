@@ -172,6 +172,7 @@ Putting slim's skills there would mix the two trees, and a rebase onto a new tag
 Ultra-concise SDD-Framework [cavekit](https://github.com/juliusbrussee/cavekit) is installed in `.agents/skills/`.
 The decisions that keep this patch set rebasable sit in one [`SPEC.md`](SPEC.md) at the worktree root, compressed the way [`FORMAT.md`](FORMAT.md) describes, so a change does not start by re-reading a long prose skill.
 The nine skills (`ck-spec`, `ck-build`, `ck-check`, `ck-grill`, `ck-research`, `ck-review`, `ck-deepen`, `ck-caveman`, `ck-backprop`) are the upstream files, with each skill name and its cross-references prefixed `ck-`.
+[`bs-spec-start`](.agents/skills/bs-spec-start/SKILL.md), [`bs-spec-iterate`](.agents/skills/bs-spec-iterate/SKILL.md), [`bs-spec-pipeline`](.agents/skills/bs-spec-pipeline/SKILL.md), and [`bs-spec-wrapup`](.agents/skills/bs-spec-wrapup/SKILL.md) run a slice from a variant and `SPEC.md` through a pull request against `slim`. They call the `ck-*` skills. [`tdd`](.agents/skills/tdd/SKILL.md) is copied unchanged and keeps that name.
 [`maintaining-slim-patchsets`](.agents/skills/maintaining-slim-patchsets/SKILL.md) also lives there.
 
 ---
