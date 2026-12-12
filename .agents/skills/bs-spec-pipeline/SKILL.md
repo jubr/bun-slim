@@ -50,4 +50,4 @@ Stop caffeinate when the pipeline is SUCCESS (or the user aborts). If wrapup fol
 
 - `slim-build` runs on `slim` only, and a push to `slim` that touches the workflow or `scripts/slim` starts a full build (hours). This skill does not dispatch it and does not push `slim`.
 - Keep the pull request description updated if scope shifted during CI fixes.
-- `gh pr merge` and `variant implode` belong to `bs-spec-wrapup`, not this skill.
+- Landing the slice on `slim` (series A, B, C, per `maintaining-slim-patchsets`) and `variant implode` belong to `bs-spec-wrapup`, not this skill. Do not `gh pr merge`.
