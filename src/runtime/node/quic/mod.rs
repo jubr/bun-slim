@@ -1,4 +1,6 @@
 //! Native implementation of `node:quic` (reference: node/src/quic/*, v26.3.0).
+// The JS side is left out of the bun-slim build (`--slim=quic`), so the Rust it calls through js2native is unused.
+#![cfg_attr(cfg_slim_quic, allow(dead_code))]
 
 pub(crate) mod endpoint;
 pub(crate) mod ffi;

@@ -1,0 +1,119 @@
+name: slim toolchain
+description: Install what a Linux runner needs to build bun, and to cross-compile darwin from it.
+
+inputs:
+  rust-targets:
+    description: Space-separated rustup targets to add for the pinned nightly, besides the host's.
+    default: ""
+  llvm-only:
+    description: "'true': only LLVM (a run that compiles nothing and only inspects a darwin binary with llvm-objdump)."
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # AIDEV-NOTE: scripts/build/ci-images/spec.ts pins LLVM 23.1.x (tools.ts accepts >=23.1.0 <23.1.99), and clang must
+    # match the LLVM major of the pinned rustc (23). LLVM comes from LLVM's own release (below), apt is for the small tools.
+    - name: Install the build tools
+      if: inputs.llvm-only != 'true'
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential cmake ninja-build ccache pkg-config golang xz-utils \
+          make nasm python3 libtool ruby perl curl zip unzip zstd
+
+    # LLVM is LLVM's own release (the one mise.toml installs on macOS), not apt.llvm.org's `llvm.sh 23 all`: that was 30 to 40
+    # seconds of download and unpacking in every job (lldb, mlir, flang, clangd, ... which nothing here runs), at a version
+    # that moves. The release is 1 GiB to download and 12 GiB unpacked, so only the programs the build uses (the list of
+    # scripts/build/ci-images/spec.ts `llvmPrograms`) and lib/clang are taken out of the stream: 1.3 GiB, 340 MiB as a cache.
+    # A hit is a restore of a few seconds, a miss the download. The programs include lld (ld64.lld, the Mach-O link of a
+    # darwin cross build), llvm-strip, llvm-objdump and dsymutil, which config.ts and verify.sh need.
+    - name: LLVM release
+      id: llvm
+      shell: bash
+      env:
+        LLVM_VERSION: 23.1.5
+        # GitHub's sha256 of LLVM-<version>-Linux-<X64|ARM64>.tar.zst (the release's `digest`).
+        LLVM_SHA256_X64: c3107384835f788768f614db610e87fba7077f125ca950eb02a78bab0a308065
+        LLVM_SHA256_ARM64: 830ceb70edf63849ce66e97bf85310a3bf2bdd04c860a9f2fa4ef1560e290cef
+      run: |
+        case "$(uname -m)" in
+          aarch64) arch=ARM64; sha="$LLVM_SHA256_ARM64" ;;
+          *) arch=X64; sha="$LLVM_SHA256_X64" ;;
+        esac
+        {
+          echo "version=$LLVM_VERSION"
+          echo "arch=$arch"
+          echo "sha256=$sha"
+          echo "dir=$HOME/llvm"
+          # The programs are named in this file, so a change to the list is a new key.
+          echo "key=slim-llvm-$arch-v$LLVM_VERSION-$(printf '%s' "${{ hashFiles('.github/actions/slim-toolchain/action.yml') }}" | cut -c1-10)"
+        } | tee -a "$GITHUB_OUTPUT"
+
+    - name: Cache restore LLVM
+      id: llvm-cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ steps.llvm.outputs.dir }}
+        key: ${{ steps.llvm.outputs.key }}
+
+    - name: Install LLVM
+      if: steps.llvm-cache.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        VERSION: ${{ steps.llvm.outputs.version }}
+        ARCH: ${{ steps.llvm.outputs.arch }}
+        SHA256: ${{ steps.llvm.outputs.sha256 }}
+        DIR: ${{ steps.llvm.outputs.dir }}
+      run: |
+        root="LLVM-$VERSION-Linux-$ARCH"
+        major="${VERSION%%.*}"
+        archive="$RUNNER_TEMP/$root.tar.zst"
+        curl -fsSL --retry 5 "https://github.com/llvm/llvm-project/releases/download/llvmorg-$VERSION/$root.tar.zst" -o "$archive"
+        echo "$SHA256  $archive" | sha256sum -c -
+        programs=(
+          clang-"$major" clang clang++ clang-cl clang-cpp clang-format clang-tidy
+          lld ld.lld ld64.lld lld-link wasm-ld
+          llvm-ar llvm-ranlib llvm-lib llvm-dlltool
+          llvm-objcopy llvm-strip llvm-install-name-tool llvm-bitcode-strip
+          llvm-nm llvm-readobj llvm-readelf llvm-objdump llvm-otool llvm-size llvm-strings
+          llvm-cxxfilt llvm-undname llvm-symbolizer llvm-addr2line llvm-dwarfdump llvm-config
+          llvm-cov llvm-profdata
+          dsymutil llvm-lipo llvm-rc llvm-windres llvm-mt llvm-ml llvm-cvtres llvm-pdbutil
+        )
+        members=("$root/lib/clang/$major")
+        for p in "${programs[@]}"; do members+=("$root/bin/$p"); done
+        mkdir -p "$DIR"
+        # --long=30: the release is compressed with a 1 GiB window.
+        zstd -d --long=30 -c "$archive" | tar -x -C "$DIR" --strip-components=1 "${members[@]}"
+        rm -f "$archive"
+        du -sh "$DIR"
+
+    - name: Cache save LLVM
+      if: steps.llvm-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ steps.llvm.outputs.dir }}
+        key: ${{ steps.llvm.outputs.key }}
+
+    - name: LLVM on PATH
+      shell: bash
+      env:
+        DIR: ${{ steps.llvm.outputs.dir }}
+      run: |
+        echo "$DIR/bin" >> "$GITHUB_PATH"
+        "$DIR/bin/clang" --version | head -1
+        "$DIR/bin/ld.lld" --version
+
+    - name: Install the pinned Rust nightly
+      if: inputs.llvm-only != 'true'
+      shell: bash
+      env:
+        RUST_TARGETS: ${{ inputs.rust-targets }}
+      run: |
+        export PATH="$HOME/.cargo/bin:$PATH"
+        channel="$(sed -n 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"\(.*\)"/\1/p' rust-toolchain.toml | head -1)"
+        targets=()
+        for t in $RUST_TARGETS; do targets+=(--target "$t"); done
+        rustup toolchain install "$channel" --profile minimal --component rust-src,llvm-tools "${targets[@]}"
+        echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
