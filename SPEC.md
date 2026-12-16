@@ -21,13 +21,12 @@ patch set on oven-sh/bun stay small + rebasable, build + release `bun-alone` and
 - not-source files start with `slim-` or sit in a `slim/` dir: `scripts/slim/`, `docs/slim/`, `.github/scripts/slim/`, `.github/actions/slim-*`, `.github/workflows/slim-*.yaml`.
 - slim agent skills ∈ `.agents/skills/`. ⊥ under `.claude/` — upstream owns that tree (skills, hooks, commands). rebase onto a new tag must not mix or drop the slim layer.
 - [cavekit](https://github.com/juliusbrussee/cavekit) in `.agents/skills/` = trial for brevity. one `SPEC.md`, encoding in `FORMAT.md`. skill bodies = upstream `skills/*/SKILL.md`, directory and cross-refs prefixed `ck-`.
-- `bs-spec-{start,iterate,pipeline,wrapup}` = `vw-spec-*` from [jubr/variant-worktrees](https://github.com/jubr/variant-worktrees) `f9bbc1bb`, copied into `.agents/skills/`, adapted to cavekit. `name` + skill cross-refs use prefix `bs-spec-`. that repo's `vw-spec-*` ⊥ edited from here.
-- inside `bs-spec-*`: `openspec-explore` → `ck-grill`, `openspec-propose` → `ck-spec`, `openspec-apply-change` → `ck-build`, `openspec-archive-change` → `ck-check`. `openspec-sync-specs` ∉ (one `SPEC.md`, ⊥ delta tree, ⊥ `openspec/changes/`). ⊥ `openspec` CLI.
-- `tdd` copied from that same tree + commit into `.agents/skills/tdd/`. name stays `tdd`. body + `references/` unchanged.
+- `bs-spec-start` calls `ck-grill` when scope unclear, and calls `ck-spec`. `bs-spec-iterate` calls `ck-build`; scope change or wrong invariant → `ck-spec`. `bs-spec-wrapup` calls `ck-check`; spec fix → `ck-spec`; code fix → `bs-spec-iterate`. `bs-spec-pipeline` ⊥ restate `ck-spec`, `ck-build`, `ck-check`. `name` + skill cross-refs use prefix `bs-spec-`.
+- `tdd` name stays `tdd`. `references/test-quality.md` + `references/mocking.md` present.
 - `bs-spec-start` = workspace + spec only. `variant -s $slug create --pull-ff --mise-install=bg`, then `ck-spec`. one commit of `SPEC.md` (+ `FORMAT.md` if touched). ⊥ product code in that commit. next = `bs-spec-iterate`. hard gate reads `SPEC.md`, `maintaining-slim-patchsets`. `FORMAT.md` ⊥ required read. unclear scope → `ck-grill` first. Bun source slice also reads `AGENTS.md`.
-- `bs-spec-iterate` implements §T rows whose task text starts `$slug:`. verify = cited §V. ⊥ `task check:*` (no Taskfile). Bun source slice → `bun bd test` per `AGENTS.md`. size-check = `SPEC.md`, not an OpenSpec change dir.
+- `bs-spec-iterate` implements §T rows whose task text starts `$slug:`. verify = cited §V. ⊥ `task check:*` (no Taskfile). Bun source slice → `bun bd test` per `AGENTS.md`. size-check = `SPEC.md`.
 - `bs-spec-pipeline` PR base = `slim`. ⊥ `gh pr merge`. ⊥ dispatch `slim-build` (hours, runs on `slim` only, push only when asked).
-- `bs-spec-wrapup` = `ck-check`, leftover §T status commit if dirty, push, replay the slice onto `slim` per `maintaining-slim-patchsets` so series A, B, C stay in order, unless the user opts out. ⊥ `gh pr merge`. update the primary checkout. `variant -s $slug implode` only after that checkout is the landed tip. ⊥ `openspec/changes/archive/`.
+- `bs-spec-wrapup` = `ck-check`, leftover §T status commit if dirty, push, replay the slice onto `slim` per `maintaining-slim-patchsets` so series A, B, C stay in order, unless the user opts out. ⊥ `gh pr merge`. update the primary checkout. `variant -s $slug implode` only after that checkout is the landed tip.
 - commit that only touches `.agents/skills/**`, `SPEC.md`, `FORMAT.md`, or the Agent skills section of `README.md` → subject prefix `tooling:`. ⊥ ck-build default subject `T<n>:` (`level_rev` keys off the subject). body cites `§T.n`.
 - PR #1, head `slim` = permanent draft. ⊥ closed, ⊥ replaced, ⊥ merged. check `slim-do-not-merge` fails on it on purpose. base = branch named like the tag `slim` sits on, so the diff is the patch set. title `[latest] bun-vX.Y.Z ← slim: the patch set (permanent draft)`.
 - one representative PR per release candidate. ⊥ merge on GitHub. merging = releasing.
@@ -77,22 +76,22 @@ V16: slim-only skills resolve under `.agents/skills/`. `maintaining-slim-patchse
 V17: files `.agents/skills/ck-{spec,build,check,grill,research,review,deepen,caveman,backprop}/SKILL.md` start from https://github.com/juliusbrussee/cavekit `skills/*/SKILL.md`, with `name` and skill cross-refs prefixed `ck-`.
 V18: a "not available" command message ends with the build name, its release, and `https://github.com/jubr/bun-slim`. `bun --version` ⊥ include that sentence.
 V19: files `.agents/skills/bs-spec-{start,iterate,pipeline,wrapup}/SKILL.md` exist. frontmatter `name` = directory name.
-V20: ∀ `bs-spec-*` body → skill refs `openspec-explore` `openspec-propose` `openspec-apply-change` `openspec-sync-specs` `openspec-archive-change` ∉. map = `ck-grill` `ck-spec` `ck-build` `ck-check`. `openspec-sync-specs` has no successor.
+V20: `bs-spec-start` calls `ck-grill` when scope unclear, and calls `ck-spec`. `bs-spec-iterate` calls `ck-build`; scope change or wrong invariant → `ck-spec`. `bs-spec-wrapup` calls `ck-check`; spec fix → `ck-spec`; code fix → `bs-spec-iterate`. `bs-spec-pipeline` ⊥ restate `ck-spec`, `ck-build`, `ck-check`.
 V21: `.agents/skills/tdd/SKILL.md` `name` = `tdd`. `references/test-quality.md` + `references/mocking.md` present. skill ⊥ renamed.
 V22: `bs-spec-start` commit for a slice contains only `SPEC.md` and, if edited, `FORMAT.md`.
 V23: `bs-spec-pipeline` opens the PR with base `slim`. that skill ⊥ `gh pr merge` and ⊥ `workflow run slim-build`.
-V24: `bs-spec-wrapup` ⊥ create `openspec/changes/archive/`. close-out runs `ck-check` before push.
+V24: `bs-spec-wrapup` close-out runs `ck-check` before push.
 V25: ∀ commit that only touches `.agents/skills/**`, `SPEC.md`, `FORMAT.md`, or the Agent skills section of `README.md` → subject starts `tooling:`. ⊥ subject `T<n>:`.
 
 ## §T TASKS
 id|status|task|cites
-T1|x|decision: ⊥ vendor `vw-spec-*` unchanged. workflow skills = `bs-spec-*` adapted to cavekit. `tdd` copied, name unchanged. source `vw-spec-*` ⊥ edited|V16,V19,V21
+T1|x|decision: workflow skills = `bs-spec-*` on cavekit. `tdd` name stays `tdd`|V16,V19,V21
 T2|.|measure `sqlite_dlopen` file-size drop on linux + windows ? `docs/slim/bun-slim.md` says not measured|I.parts
-T3|x|bootstrap-vw-skills: write `bs-spec-start` from `vw-spec-start` @ `f9bbc1bb` per §C skill map|V19,V20,V22,I.bs-spec
-T4|x|bootstrap-vw-skills: write `bs-spec-iterate` from `vw-spec-iterate` @ `f9bbc1bb`. implement = `ck-build` + `tdd`. §T filter = task text prefix `$slug:`|V19,V20,V25
-T5|x|bootstrap-vw-skills: write `bs-spec-pipeline` from `vw-spec-pipeline` @ `f9bbc1bb`. PR base `slim`|V19,V23
-T6|x|bootstrap-vw-skills: write `bs-spec-wrapup` from `vw-spec-wrapup` @ `f9bbc1bb`. close-out = `ck-check`|V19,V20,V24
-T7|x|bootstrap-vw-skills: copy `tdd/` verbatim from `/Users/1000060011/jb/priv/vw/_v-mcp-variant-chat/.agents/skills/tdd` @ `f9bbc1bb`. name stays `tdd`|V21
+T3|x|bootstrap-vw-skills: write `bs-spec-start`. calls `ck-grill` + `ck-spec`|V19,V20,V22,I.bs-spec
+T4|x|bootstrap-vw-skills: write `bs-spec-iterate`. implement = `ck-build` + `tdd`. §T filter = task text prefix `$slug:`|V19,V20,V25
+T5|x|bootstrap-vw-skills: write `bs-spec-pipeline`. PR base `slim`|V19,V23
+T6|x|bootstrap-vw-skills: write `bs-spec-wrapup`. close-out = `ck-check`|V19,V20,V24
+T7|x|bootstrap-vw-skills: `tdd/` name stays `tdd`. `references/` present|V21
 T8|x|bootstrap-vw-skills: README Agent skills section names `bs-spec-*` + `tdd`. `I.spec` list matches the directories|V19,V21,I.spec
 
 ## §B BUGS
