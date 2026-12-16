@@ -21,7 +21,7 @@ patch set on oven-sh/bun stay small + rebasable, build + release `bun-alone` and
 - not-source files start with `slim-` or sit in a `slim/` dir: `scripts/slim/`, `docs/slim/`, `.github/scripts/slim/`, `.github/actions/slim-*`, `.github/workflows/slim-*.yaml`.
 - slim agent skills ∈ `.agents/skills/`. ⊥ under `.claude/` — upstream owns that tree (skills, hooks, commands). rebase onto a new tag must not mix or drop the slim layer.
 - [cavekit](https://github.com/juliusbrussee/cavekit) in `.agents/skills/` = trial for brevity. one `SPEC.md`, encoding in `FORMAT.md`. skill bodies = upstream `skills/*/SKILL.md`, directory and cross-refs prefixed `ck-`.
-- `bs-spec-{start,iterate,pipeline,wrapup}` call `ck-grill`, `ck-spec`, `ck-build`, `ck-check`. `name` + skill cross-refs use prefix `bs-spec-`.
+- `bs-spec-start` calls `ck-grill` when scope unclear, and calls `ck-spec`. `bs-spec-iterate` calls `ck-build`; scope change or wrong invariant → `ck-spec`. `bs-spec-wrapup` calls `ck-check`; spec fix → `ck-spec`; code fix → `bs-spec-iterate`. `bs-spec-pipeline` ⊥ restate `ck-spec`, `ck-build`, `ck-check`. `name` + skill cross-refs use prefix `bs-spec-`.
 - `tdd` name stays `tdd`. `references/test-quality.md` + `references/mocking.md` present.
 - `bs-spec-start` = workspace + spec only. `variant -s $slug create --pull-ff --mise-install=bg`, then `ck-spec`. one commit of `SPEC.md` (+ `FORMAT.md` if touched). ⊥ product code in that commit. next = `bs-spec-iterate`. hard gate reads `SPEC.md`, `maintaining-slim-patchsets`. `FORMAT.md` ⊥ required read. unclear scope → `ck-grill` first. Bun source slice also reads `AGENTS.md`.
 - `bs-spec-iterate` implements §T rows whose task text starts `$slug:`. verify = cited §V. ⊥ `task check:*` (no Taskfile). Bun source slice → `bun bd test` per `AGENTS.md`. size-check = `SPEC.md`.
@@ -76,7 +76,7 @@ V16: slim-only skills resolve under `.agents/skills/`. `maintaining-slim-patchse
 V17: files `.agents/skills/ck-{spec,build,check,grill,research,review,deepen,caveman,backprop}/SKILL.md` start from https://github.com/juliusbrussee/cavekit `skills/*/SKILL.md`, with `name` and skill cross-refs prefixed `ck-`.
 V18: a "not available" command message ends with the build name, its release, and `https://github.com/jubr/bun-slim`. `bun --version` ⊥ include that sentence.
 V19: files `.agents/skills/bs-spec-{start,iterate,pipeline,wrapup}/SKILL.md` exist. frontmatter `name` = directory name.
-V20: ∀ `bs-spec-*` body → calls `ck-grill`, `ck-spec`, `ck-build`, `ck-check`.
+V20: `bs-spec-start` calls `ck-grill` when scope unclear, and calls `ck-spec`. `bs-spec-iterate` calls `ck-build`; scope change or wrong invariant → `ck-spec`. `bs-spec-wrapup` calls `ck-check`; spec fix → `ck-spec`; code fix → `bs-spec-iterate`. `bs-spec-pipeline` ⊥ restate `ck-spec`, `ck-build`, `ck-check`.
 V21: `.agents/skills/tdd/SKILL.md` `name` = `tdd`. `references/test-quality.md` + `references/mocking.md` present. skill ⊥ renamed.
 V22: `bs-spec-start` commit for a slice contains only `SPEC.md` and, if edited, `FORMAT.md`.
 V23: `bs-spec-pipeline` opens the PR with base `slim`. that skill ⊥ `gh pr merge` and ⊥ `workflow run slim-build`.
