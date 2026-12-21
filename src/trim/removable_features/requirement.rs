@@ -36,8 +36,10 @@ impl RuntimeRequirement {
         match self {
             RuntimeRequirement::Nothing => true,
             RuntimeRequirement::Feature(feature) => !is_removed(feature),
-            RuntimeRequirement::WholeRuntime | RuntimeRequirement::RuntimeCode => {
-                !self.required_features().iter().any(is_removed)
+            RuntimeRequirement::WholeRuntime => !self.required_features().iter().any(is_removed),
+            // `required_features` is what a build keeps for code it cannot see. A runtime that lost some of it can still run code, which then fails where it uses what is gone.
+            RuntimeRequirement::RuntimeCode => {
+                !features_running_uncompiled_code().iter().any(is_removed)
             }
         }
     }
@@ -99,8 +101,23 @@ mod tests {
 
     #[test]
     fn removed_program_feature_makes_runtime_unavailable() {
-        for requirement in RUNS_UNSEEN_CODE {
-            assert!(!is_available_without(requirement, Feature::Sql));
+        assert!(!is_available_without(
+            RuntimeRequirement::WholeRuntime,
+            Feature::Sql
+        ));
+    }
+
+    #[test]
+    fn runtime_code_needs_only_what_runs_uncompiled_code() {
+        assert!(is_available_without(
+            RuntimeRequirement::RuntimeCode,
+            Feature::Sql
+        ));
+        for feature in features_running_uncompiled_code().iter() {
+            assert!(!is_available_without(
+                RuntimeRequirement::RuntimeCode,
+                feature
+            ));
         }
     }
 
