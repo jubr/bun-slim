@@ -1,7 +1,7 @@
 # SPEC
 
 ## §G GOAL
-patch set on oven-sh/bun stay small + rebasable, build + release `bun-alone` and `bun-slim` for `bun build --compile --compile-executable-path`, decisions in one `SPEC.md`.
+patch set on oven-sh/bun stay small + rebasable, build + release `bun-alone` and `bun-slim` for `bun build --compile --compile-executable-path`, cut with upstream `--trim` machinery, decisions in one `SPEC.md`.
 
 ## §C CONSTRAINTS
 - fork, ⊥ rewrite. ∀ diff from upstream visible, small, easy to carry forward.
@@ -11,8 +11,8 @@ patch set on oven-sh/bun stay small + rebasable, build + release `bun-alone` and
 - `slim` = default branch. three series on one upstream tag. history rewritten. push = `--force-with-lease`.
 - ⊥ base other work on `slim`. open a PR against it.
 - series A subject `tooling:` = no source. tree at end of A = upstream = orig build.
-- series B = [oven-sh/bun#32262](https://github.com/oven-sh/bun/pull/32262) as upstream wrote it, plus `build: smol uses -Oz instead of -Os`, plus `build: --variant`. = alone build. ⊥ other edits inside B. a rebase onto a new tag only replays B.
-- change to bun-alone beyond that PR → series C (then it is bun-slim) or a new explicit decision.
+- series B = own `build:` commits, small: what a cut runtime needs to act as `bun` and name itself. = alone build. oven-sh/bun#32262 dropped at bun-v1.5.0: PR stale, its class-stub codegen deleted upstream, upstream `--trim` removes the command line itself.
+- change that makes bun-alone smaller or different beyond series B → series C (then it is bun-slim) or a new explicit decision.
 - series C subject `slim:` = `--slim=<parts>`, then one commit per part. slim build = `--slim=all`.
 - `[skip ci]` commits ∉ any series. they sit on top. the size-table commit is one.
 - tooling ∈ A only. a build checks out a level while its script runs. a tooling file that differs between levels is rewritten under the script.
@@ -30,31 +30,38 @@ patch set on oven-sh/bun stay small + rebasable, build + release `bun-alone` and
 - commit that only touches `.agents/skills/**`, `SPEC.md`, `FORMAT.md`, or the Agent skills section of `README.md` → subject prefix `tooling:`. ⊥ ck-build default subject `T<n>:` (`level_rev` keys off the subject). body cites `§T.n`.
 - PR #1, head `slim` = permanent draft. ⊥ closed, ⊥ replaced, ⊥ merged. check `slim-do-not-merge` fails on it on purpose. base = branch named like the tag `slim` sits on, so the diff is the patch set. title `[latest] bun-vX.Y.Z ← slim: the patch set (permanent draft)`.
 - one representative PR per release candidate. ⊥ merge on GitHub. merging = releasing.
-- ∀ build is a run of `slim`. a GitHub run reads caches only from its own ref and the default branch. a run on a feature branch starts cold and its caches serve nobody.
+- ∀ release = a run of `slim`. a GitHub run reads caches only from its own ref and the default branch. run w/o `release` may be on a feature branch: cold, its caches serve nobody.
 - a push to `slim` that touches the workflow, `.github/scripts/slim/*`, `.github/actions/slim-*`, or `scripts/slim/*.ts` starts a full build (hours). say so before that push. ⊥ push unless asked.
 - Bun that runs the build = file `LATEST`. `mise.toml` and `.github/actions/slim-setup-bun` read it. `sync-from-upstream.ts` refuses a CI file that writes a Bun version of its own.
 - on rebase, merge driver keeps our `README.md`. upstream `README.md` → `README.BUN.md`.
 - upstream `.github/workflows/release.yml` ⊥ reused. it signs, uploads to S3, publishes to npm and Homebrew, and runs only in the `oven-sh` org.
 - `bun-slim` ⊥ everyday default. it is the executable `bun build --compile --compile-executable-path` embeds, for programs that use none of the dropped parts. a program that needs a dropped part uses `bun-alone` or stock Bun.
-- C++ `-Os` for `smol` ⊥ link on LLVM 23.1.5 (undefined `Zig::generateNativeModule_UTF8Validate`, thin LTO). `-Oz` does. only the first `-Os` entry, the one for `smol`, changes. the LTO entry stays. Rust `opt-level=z` ∈ series C only → `bun-alone` has `-Oz` only, `bun-slim` has both.
-- `--tinycc=off` alone ⊥ link. Rust `ffi` still references TinyCC. replacing `ffi_body` is what lets it drop out.
+- size level = `MinSizeRel` (C++ upstream `-Os`) + Rust `opt-level=s` ∈ series C only (`rust_size`). `-Oz`, `opt-level=z` ⊥: trim link refuses on 1.5.0. trim link check ⊥ silenced, ⊥ weakened; flag | part that fails it is dropped.
+- removal of a part = upstream trim feature (`src/trim/features/*.def`) when one exists, cut after link. ⊥ new per-site cfg for such a part. cfg only for `rust_size`, `js_minify`, `sqlite_dlopen`, `node_test`, `wasi`, `stream_iter`.
+- ⊥ edit `src/trim/features/` feature list: the cutter is official Bun, its feature-list hash must match the runtime it cuts.
+- cutter = official Bun whose version = `package.json` version. ≠ `LATEST` (bootstrap Bun that runs the build).
+- runtime build = `--trimmable=on --canary=off --build-type=MinSizeRel`. trimmable needs lld ∴ a native macOS link is never trimmable. darwin stays cross-linked from Linux.
+- bun-alone + bun-slim keep the JIT and run uncompiled JS. ⊥ AOT base: `bun compile` wants a template of the same revision. AOT programs → stock `bun compile --trim`, shown as baseline.
+- `--tinycc=off` alone ⊥ link (bun-v1.4.5). trim feature `Ffi` cuts it now.
 - tried, not kept: `--web-assembly=off` (byte-identical, code is in prebuilt JavaScriptCore), `lshpack` (0.86 MB in a linker map but `.bss`, not file size), Rust behind `node:http2` / `node:quic` / `Bun.sql` (tens of KB, stubs cost more), HTTP/2 + HTTP/3 fetch client (~0.2 MB, ~70 call sites in `bun_http`), shell / Redis / `HTMLRewriter` / markdown / archive (~0.1 MB each), `bun_css` + bundler (reachable from transpiler + parser), crash-report upload off (no size change).
 
 ## §I INTERFACES
 - cmd `I.sync`: `bun scripts/slim/sync-from-upstream.ts` with `--dry-run`, `--push`, `--continue --tag bun-vX.Y.Z`, `--no-sync`, `--pr-only` → fast-forward `main` from oven-sh/bun, stop when newest upstream `bun-vX.Y.Z` is not newer, replicate that tag (API ref, fallback `git push origin <tag>`), branch `bun-vX.Y.Z` at the tag, `git rebase -i --onto <tag> <old tag> slim` dropping `[skip ci]`, old tip kept as `slim-on-<old tag>`, refresh `README.BUN.md`. `--push` also pushes `slim-on-<old tag>`, `--force-with-lease` `slim`, retargets PR #1 (reopen if closed). `--pr-only` does only that retarget.
 - cmd `I.repr-create`: `bun scripts/slim/repr-pr.ts create --slug <slug> --title "<what>"` with `--from slim`, `--n <N>`, `--push`, `--dry-run` → must be on `--from` with a clean tree. branch `bun-slim-vX.Y.Z-N-<slug>` at end of C, no `[skip ci]` inside the series. N > 0 adds one `[skip ci]` merge commit: tree = clean set, second parent = tag of release N-1 (else the PR diffs the whole patch set). `--push` force-pushes the branch (no workflow on it), makes base branch `bun-slim-vX.Y.Z-<N-1>` at the previous tag if missing (N = 0 base = `bun-vX.Y.Z`), opens or updates draft PR title `[vX.Y.Z-N] <what>`. `--slug` = lowercase, digits, dashes.
 - cmd `I.repr-release`: `bun scripts/slim/repr-pr.ts release --head <branch> --tag bun-slim-vX.Y.Z-N` → comment `Released as [tag](release url)` first, append ` [merged]` to the title, close. a failed close still leaves the comment. failure is a warning only. release job runs this.
-- cmd `I.sizes`: `bun scripts/slim/markdownify-sizes.ts --sizes DIR --version X.Y.Z --n N --notes notes.md` with `--readme README.md`, `--json OUT` → notes + rewrite between `<!-- slim-sizes:start -->` and `<!-- slim-sizes:end -->`. json `{tag, version, n, targets: {<target>: {orig, alone, slim}}}`. `orig` null → table cell `-`.
-- cmd `I.compile`: `.github/scripts/slim/compile.sh <level> <target>`, level ∈ `orig`, `alone`, `slim` → `out/orig/bun-orig`, `out/alone/bun-alone`, `out/slim/bun-slim`. refuses tracked changes. detaches at the level, puts the tree back after.
-- cmd `I.build`: `bun scripts/build.ts --standalone=on --build-type=MinSizeRel --slim=<parts>`. `<parts>` = comma list of `all`, `none`, a part name, or `-part`, left to right (`all,-ffi`, `image,check`). order = `SLIM_PARTS` in `scripts/build/slim.ts`. each part = rustc cfg `cfg_slim_<part>`. every part on → `cfg_slim_all`. `--slim=none` = bun-alone. `--variant=<text>` is the name in refusal messages, read by `option_env!` in `bun_runtime` (`compile.sh` passes `bun-<level> v<version>-<N>`). no `--variant` → the binary calls itself `bun-alone`. a local build name is only `bun-slim`. plain `--version` does not carry the name.
+- cmd `I.sizes`: `bun scripts/slim/markdownify-sizes.ts --sizes DIR --version X.Y.Z --n N --notes notes.md` with `--readme README.md`, `--json OUT` → notes + rewrite between `<!-- slim-sizes:start -->` and `<!-- slim-sizes:end -->`. reads `sizes-<target>.json` + `sizes-baseline-<target>.json`. json `{tag, version, n, targets: {<target>: {orig, alone, slim, compile, trim}}}`. `orig`, `compile`, `trim` null → table cell `-`.
+- cmd `I.compile`: `.github/scripts/slim/compile.sh <level> <target>`, level ∈ `orig`, `alone`, `slim` → `out/orig/bun-orig`, `out/alone/bun-alone`, `out/slim/bun-slim` (alone + slim = cut by `I.cut`). refuses tracked changes. detaches at the level, puts the tree back after.
+- cmd `I.build`: `bun scripts/build.ts --build-type=MinSizeRel --trimmable=on --canary=off --variant=<text> --slim=<parts>`. `<parts>` = comma list of `all`, `none`, a part name, or `-part`, left to right (`all,-wasi`, `rust_oz,js_minify`). order = `SLIM_PARTS` in `scripts/build/slim.ts`. each part = rustc cfg `cfg_slim_<part>`. every part on → `cfg_slim_all`. no `--variant` → build does not name itself. plain `--version` does not carry the name.
+- cmd `I.cut`: `bun scripts/slim/cut.ts --level <alone|slim> --target <target> --runtime <built exe> --out <path>` with `--bun <cutter>`, `--explain` → `<cutter> build --compile --target=bun-<target> --compile-executable-path=<exe> --trim-without=<list of level> --compile-exec-argv=--bun-slim-runtime bun-slim-runtime.js`. lists = §I `I.parts`, names = `feature` lines of `src/trim/features/*.def` (⊥ public `trim-feature` names). cutter version ≠ `package.json` → fail. result read back, a listed feature still present → fail. result acts as `bun` without `BUN_BE_BUN`. `--explain` prints kept + removed.
+- cmd `I.baseline`: `bun scripts/slim/baseline.ts --target <target> --out sizes-baseline-<target>.json` with `--bun <official>` → native host only. `{target, compile: N, trim: N}` = bytes of `bun compile hello.ts` and `bun compile --trim hello.ts`.
 - cmd `I.level`: `bash -c 'source .github/scripts/slim/lib.sh; level_rev orig; level_rev alone; level_rev slim'` → three different commits. orig = newest `tooling:` commit. alone = newest commit that is neither `slim:` nor `[skip ci]`. slim = newest non-`[skip ci]` commit. fails when a series is missing or when the four tooling paths differ between end of A and end of C. walks first-parent (`git log --first-parent`).
-- ci `I.ci`: `.github/workflows/slim-build.yaml` runs on `slim` only. input `ref` = what to build (empty = `slim`). input `release=true` publishes. jobs `prep` → `plan` → `build` matrix `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64` → `release`. dispatch `gh workflow run slim-build.yaml --ref slim -f ref=<branch> -f release=true`. `plan` fails if the branch `X.Y.Z-N` is not the next release, or if the run is not on `slim`. orig = `--profile=release`, `continue-on-error`, `CCACHE_DISABLE=1`, cache key by Bun version. alone = `--standalone=on --build-type=MinSizeRel`. slim = same flags, same build dir as alone. darwin cross-compiled from Linux. linux-x64 verified by running the binary. hosts: `linux-x64` on `ubuntu-24.04`, the other three on `ubuntu-24.04-arm`.
+- ci `I.ci`: `.github/workflows/slim-build.yaml`: dispatch, push to `slim` on build paths, schedule (`prep` only). input `ref` = what to build (empty = ref of the run). input `release=true` publishes. jobs `prep` → `plan` → `build` + `baseline` (matrices `linux-x64`, `linux-arm64`, `darwin-x64`, `darwin-arm64`) → `release` → `packslip`. dispatch `gh workflow run slim-build.yaml --ref slim -f ref=<branch> -f release=true`. `plan` fails if `release` and the run is not on `slim`, or if the branch `X.Y.Z-N` is not the next release. run without `release` may use a feature branch (cold caches). orig = `--profile=release --canary=off`, `continue-on-error`, `CCACHE_DISABLE=1`, cache key by Bun version. alone = `--profile=release --canary=off --build-type=MinSizeRel --trimmable=on --variant=<text>` → `I.cut`. slim = same + `--slim=all`, same build dir as alone → `I.cut`. cutter = `.github/scripts/slim/cutter.sh`. `baseline` = `I.baseline` on a native host (`ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-26`, `macos-15-intel`); `release` waits, ⊥ requires. darwin cross-compiled from Linux. linux-* verified by running the binary. build hosts: `linux-x64` on `ubuntu-24.04`, the other three on `ubuntu-24.04-arm`.
 - ci `I.packslip`: `.github/workflows/slim-packslip.yaml` after `release`, or dispatch with `tag` → signs eight zips with packslip, uploads `packslip.sigstore.json`. `artifacts[].size` = zip size. extension `github.com/jubr/bun-slim`, key `bun-upstream-<target>-v<version>-size` = orig bytes. only on `slim`.
 - file `I.docs`: `docs/slim/bun-standalone.md`, `docs/slim/bun-slim.md`, `docs/slim/compiler.md`. `README.md` size table at the top, between the slim-sizes markers.
 - file `I.spec`: `SPEC.md` + `FORMAT.md` at the worktree root. skills at `.agents/skills/ck-{spec,build,check,grill,research,review,deepen,caveman,backprop}`, `bs-spec-{start,iterate,pipeline,wrapup}`, `tdd`, `maintaining-slim-patchsets`.
 - cmd `I.bs-spec`: `/bs-spec-start $slug` → branch `feat/$slug`, spec commit. `/bs-spec-iterate` → §T rows prefixed `$slug:`. `/bs-spec-pipeline` → PR base `slim`. `/bs-spec-wrapup` → `ck-check`, land the slice on `slim` in series order unless the user opts out, implode after the primary checkout is that tip.
 - release `I.rel`: tag `bun-slim-v<version>-<N>`. normal release, not a prerelease, `--latest`. eight zips `bun-alone-<target>-v<version>-<N>.zip` and `bun-slim-<target>-v<version>-<N>.zip`, plus `SHA256SUMS`, plus `bun-dist-standalone-slim-sizes.json`. `<version>` = `package.json` version. `<N>` = next free `bun-slim-v<version>-*` tag. branch of a candidate = `bun-slim-vX.Y.Z-N-<slug>`. branch `bun-slim-vX.Y.Z-N` = the tag, base of the next release PR. branch `slim-on-bun-vX.Y.Z` = last tip of `slim` on that tag, never rewritten.
-- parts `I.parts`: `image`, `ffi`, `check`, `react_compiler`, `js_minify`, `http2`, `quic`, `repl`, `node_test`, `sql`, `wasi`, `stream_iter`, `sqlite_dlopen`, `rust_oz`. what a program sees is the table in `docs/slim/bun-slim.md`.
+- parts `I.parts`: cut after link, both levels (`ALONE` in `cut.ts`): `BuildCommand`, `Bundler`, `Install`, `TestCommand`, `Lint`, `Fmt`, `LintModuleLoading`, `LintJavaScript`, `Check`, `AotCompiler`, `ImageCompiler`, `Repl` (= `bun repl`), `Create`, `Upgrade`, `InternalForTesting`. cut in slim only: `Image`, `Ffi`, `ReactCompiler`, `NodeHttp2`, `NodeQuic`, `Sql`, `NodeRepl` (= `node:repl`). cfg in slim only: `js_minify`, `node_test`, `wasi`, `stream_iter`, `sqlite_dlopen`, `rust_size`. what a program sees is in `docs/slim/bun-slim.md`.
 
 ## §V INVARIANTS
 V1: `level_rev orig`, `level_rev alone`, `level_rev slim` print 3 different commits, oldest to newest in that order.
@@ -63,18 +70,18 @@ V3: ∀ commit that `I.repr-create` keeps inside the series → subject ∌ `[sk
 V4: `main` and every `bun-vX.Y.Z` branch ⊥ contain a patch commit.
 V5: the PR with head `slim` stays open. base = `bun-vX.Y.Z` of the tag `slim` sits on. title = `[latest] bun-vX.Y.Z ← slim: the patch set (permanent draft)`. ⊥ merge.
 V6: ∀ PR whose head matches `bun-slim-v*` → check `slim-do-not-merge` fails. ⊥ merge on GitHub.
-V7: ∀ `slim-build` run → workflow ref = `slim`. jobs after `plan` checkout the `sha` `plan` resolved from input `ref`.
-V8: linux `verify.sh` alone → `typeof Bun.Image === "function"`, `require("bun:ffi")` loads, `require("node:http2")` and `Bun.sql` load, `bun:sqlite` runs `select 1`. slim → `Bun.Image` is `undefined`, `require("bun:ffi").dlopen` throws a message matching `not available`, `require` of `node:http2` `node:quic` `node:repl` `node:test` `node:wasi` throws the same, `Bun.sql` throws the same, `bun:sqlite` still runs `select 1`, `bun --check` exits non-zero and stderr matches `not available`. both levels → `bun build`, `bun install`, `bun test` are refused.
-V9: darwin verify ⊥ run the binary. Mach-O of the target arch. load commands only from `/usr/lib` and `/System/Library`. strings contain `-standalone`.
+V7: ∀ `slim-build` run with `release` → workflow ref = `slim`. run without `release` may be on another ref. `build` + `baseline` checkout the `sha` `plan` resolved from input `ref`.
+V8: linux `verify.sh`, no `BUN_BE_BUN` set: both levels → `--version` = plain version, `-e`, script file, `Bun.serve` + fetch, node:crypto, `bun:sqlite` `select 1` work. `bun build`, `install`, `test`, `--check`, `lint`, `fmt`, `check`, `repl`, `create`, `upgrade`, `compile` refused, exit 70. `Bun.build` throws. app built with `--compile-executable-path` runs, `execArgv` empty. alone: `new Bun.Image`, `bun:ffi`, `node:http2`, `Bun.sql` work; `node:quic`, `node:repl`, `node:test`, `node:wasi` load. slim: use of `Bun.Image`, `bun:ffi`, `node:http2`, `node:quic`, `node:repl`, `node:test`, `node:wasi`, `node:stream/iter`, `Bun.sql` throws. ∀ such message ∋ notice `This is <variant>, a smaller build of Bun: https://github.com/jubr/bun-slim`: `ERR_FEATURE_REMOVED` & removed module = upstream text + notice; removed command = `error: This executable doesn't include <X>. Run bun instead.` + notice, exit 70; refused option (`--eval` & co, only when it needs a removed feature) = `error: <option> can't be used ... because --trim removed the feature it needs. <notice>`, exit 1; cfg stub = `<module> is not available in this build (bun-slim). <notice>`.
+V9: darwin verify ⊥ run the binary. Mach-O of the target arch. load commands only from `/usr/lib` and `/System/Library`. strings contain the `--variant` name.
 V10: README size numbers exist only between `<!-- slim-sizes:start -->` and `<!-- slim-sizes:end -->`. orig failure → cell `-` and alone + slim still ship.
 V11: ∀ Bun version read by `mise.toml` or a workflow = contents of `LATEST`. ⊥ a second hardcoded Bun version in CI.
 V12: after sync, `README.BUN.md` = `README.md` of the upstream tag `slim` sits on.
-V13: series B = the #32262 commits as upstream wrote them, plus the `-Oz` commit and the `--variant` commit. ⊥ any other edit inside those commits.
-V14: a new slim part = one `slim:` commit that adds the name to `SLIM_PARTS`, gates code with `cfg_slim_<part>`, and documents the part in `docs/slim/bun-slim.md`.
+V13: series B ⊥ touches `src/trim/features/`. each B commit states why a cut runtime needs it.
+V14: a new slim part = either a trim feature added to the slim list in `scripts/slim/cut.ts`, or one `slim:` commit that adds the name to `SLIM_PARTS` and gates code with `cfg_slim_<part>`. both document it in `docs/slim/bun-slim.md`.
 V15: `I.sync` ⊥ push unless `--push`. newest upstream tag not newer than the tag `slim` sits on → stop, no rebase.
 V16: slim-only skills resolve under `.agents/skills/`. `maintaining-slim-patchsets` ∉ `.claude/`.
 V17: files `.agents/skills/ck-{spec,build,check,grill,research,review,deepen,caveman,backprop}/SKILL.md` start from https://github.com/juliusbrussee/cavekit `skills/*/SKILL.md`, with `name` and skill cross-refs prefixed `ck-`.
-V18: a "not available" command message ends with the build name, its release, and `https://github.com/jubr/bun-slim`. `bun --version` ⊥ include that sentence.
+V18: a removed-feature message of bun-alone or bun-slim names the build, its release, and `https://github.com/jubr/bun-slim`. `bun --version` ⊥ include that sentence.
 V19: files `.agents/skills/bs-spec-{start,iterate,pipeline,wrapup}/SKILL.md` exist. frontmatter `name` = directory name.
 V20: `bs-spec-start` calls `ck-grill` when scope unclear, and calls `ck-spec`. `bs-spec-iterate` calls `ck-build`; scope change or wrong invariant → `ck-spec`. `bs-spec-wrapup` calls `ck-check`; spec fix → `ck-spec`; code fix → `bs-spec-iterate`. `bs-spec-pipeline` ⊥ restate `ck-spec`, `ck-build`, `ck-check`.
 V21: `.agents/skills/tdd/SKILL.md` `name` = `tdd`. `references/test-quality.md` + `references/mocking.md` present. skill ⊥ renamed.
@@ -82,6 +89,10 @@ V22: `bs-spec-start` commit for a slice contains only `SPEC.md` and, if edited, 
 V23: `bs-spec-pipeline` opens the PR with base `slim`. that skill ⊥ `gh pr merge` and ⊥ `workflow run slim-build`.
 V24: `bs-spec-wrapup` close-out runs `ck-check` before push.
 V25: ∀ commit that only touches `.agents/skills/**`, `SPEC.md`, `FORMAT.md`, or the Agent skills section of `README.md` → subject starts `tooling:`. ⊥ subject `T<n>:`.
+V27: size table has `bun compile` and `bun compile --trim` columns per target, measured on a native host of that target with official Bun of the built version.
+V28: ∀ cutter or baseline Bun version = `package.json` `version`. ⊥ hardcoded.
+V29: ∀ cut runtime → `--explain` shows every feature of its level list under `removed`.
+V30: ∀ size flag | slim part → trim link passes on 4 targets. fatal = `GuardWithoutReference`, `UndeclaredUse`, `EntryPointReferencedByRetainedCode`; "not in the link" lines = info.
 
 ## §T TASKS
 id|status|task|cites
@@ -93,6 +104,16 @@ T5|x|bootstrap-vw-skills: write `bs-spec-pipeline`. PR base `slim`|V19,V23
 T6|x|bootstrap-vw-skills: write `bs-spec-wrapup`. close-out = `ck-check`|V19,V20,V24
 T7|x|bootstrap-vw-skills: `tdd/` name stays `tdd`. `references/` present|V21
 T8|x|bootstrap-vw-skills: README Agent skills section names `bs-spec-*` + `tdd`. `I.spec` list matches the directories|V19,V21,I.spec
+T11|x|bump-bun-1-5: branch `bun-v1.5.0` at tag. replay series A on it. drop oven-sh/bun#32262 and cfg parts trim covers|V1,V4,V12
+T12|x|bump-bun-1-5: series B on 1.5.0: cut runtime acts as `bun` (`-e`, script file, no `BUN_BE_BUN`), `--variant` in removed-feature messages|V8,V13,V18
+T13|x|bump-bun-1-5: series C on 1.5.0: `--slim=<parts>` with `rust_size`, `js_minify`, `sqlite_dlopen`, `node_test`, `wasi`, `stream_iter`|V14,I.build,I.parts
+T14|x|bump-bun-1-5: `cut.ts`, `compile.sh`, `verify.sh`, workflow, toolchain for 1.5.0 trimmable cross build|V2,V7,V8,V9,V28,V29,I.cut,I.compile
+T15|x|bump-bun-1-5: `baseline.ts` + native baseline job + table columns `bun compile`, `bun compile --trim`|V10,V27,V28,I.baseline,I.sizes
+T16|x|bump-bun-1-5: docs/slim, README, `maintaining-slim-patchsets`, sync script describe the 1.5.0 shape|V14,V16,I.docs
+T17|x|bump-bun-1-5: build all 4 targets green, `verify.sh` passes, `--explain` checked|V1,V8,V9,V29
+T18|x|bump-bun-1-5: README size table from real numbers, baselines included|V10,V27
 
 ## §B BUGS
 id|date|cause|fix
+B1|2026-12-22|`prefetch.sh` read ninja graph; bun-v1.5.0 build has own executor|list `dep_fetch*` edges via `build.ts -t targets all`
+B2|2026-12-22|`-Oz` (B) & Rust `opt-level=z` (C) inline past what trim tables expect|drop `-Oz`, part `rust_size` = `s`. V30
