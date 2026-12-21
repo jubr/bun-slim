@@ -41,6 +41,7 @@ import type { Graph } from "./graph.ts";
 import { envify } from "./rust/cargo-env.ts";
 import { emitGeneratedInputsCheck, emitRustPlan, emitRustUnits, registerRustUnitRules } from "./rust/emit.ts";
 import { type PlanInput, planEnv, readPlan } from "./rust/plan.ts";
+import { SLIM_PARTS } from "./slim.ts";
 import { asanRustflag, buildRustGraph, linkedRlibs } from "./rust/units.ts";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -477,6 +478,13 @@ export function cargoBuildInvocation(cfg: Config): CargoInvocation {
   if (!cfg.codeGenerationFromStrings) {
     rustflags.push("--cfg=bun_disallow_code_generation_from_strings");
   }
+  // bun-slim: `cfg_slim_<part>` for every part that is on (scripts/build/slim.ts), `cfg_slim_all` when every part is.
+  for (const part of SLIM_PARTS) {
+    rustflags.push(`--check-cfg=cfg(cfg_slim_${part})`);
+    if (cfg.slim.includes(part)) rustflags.push(`--cfg=cfg_slim_${part}`);
+  }
+  rustflags.push("--check-cfg=cfg(cfg_slim_all)");
+  if (cfg.slim.length === SLIM_PARTS.length) rustflags.push("--cfg=cfg_slim_all");
   // `bun_system_icu`: `bun_icu` is empty.
   rustflags.push("--check-cfg=cfg(bun_system_icu)");
   if (usesIcuOfLinuxSystem(cfg)) {
@@ -675,6 +683,7 @@ export function cargoBuildInvocation(cfg: Config): CargoInvocation {
     // (debug builds) already defaults it on, so this is a no-op there.
     env.CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS = "true";
   }
+  if (cfg.smol && cfg.slim.includes("rust_size")) env.CARGO_PROFILE_RELEASE_OPT_LEVEL = "s";
   if (rustflags.length > 0) env.CARGO_ENCODED_RUSTFLAGS = rustflags.join("\x1f");
 
   return { args, env, unitEnv, rustflags, linker, targetDir, triple };

@@ -15,6 +15,7 @@ import { NODEJS_ABI_VERSION, NODEJS_V8_VERSION, NODEJS_VERSION } from "./deps/no
 import { previewCommit, WEBKIT_PREVIEW_COMMIT, WEBKIT_VERSION } from "./deps/webkit.ts";
 import { assert, BuildError } from "./error.ts";
 import { MACOS_SDK_VERSION, macosSdkVersion, resolveMacosSdkPath, resolveNativeMacosSdkPath } from "./macos-sdk.ts";
+import { resolveSlim, type SlimPart } from "./slim.ts";
 import { clangTargetArch, toolchainOverride } from "./tools.ts";
 import { cyan, dim, green } from "./tty.ts";
 
@@ -452,6 +453,8 @@ export interface Config {
    * are upstream's. Not part of `--version`.
    */
   variant: string;
+  /** bun-slim: the parts of the runtime the build leaves out (`--slim=`, see slim.ts). Empty: none. */
+  slim: readonly SlimPart[];
   /** Node.js compat version. Default in versions.ts; override to test a bump. */
   nodejsVersion: string;
   nodejsAbiVersion: string;
@@ -543,6 +546,8 @@ export interface PartialConfig {
   winsysroot?: string;
   /** See {@link Config.variant}. */
   variant?: string;
+  /** `--slim=all`, `--slim=all,-wasi`, `--slim=wasi,rust_size`: see slim.ts. */
+  slim?: string;
   // Version pins (defaults in versions.ts).
   nodejsVersion?: string;
   nodejsAbiVersion?: string;
@@ -1035,6 +1040,7 @@ export type CodegenFields = Pick<
   | "revisionPin"
   | "nodejsVersion"
   | "webkitVersion"
+  | "slim"
   | keyof JsToolchain
 >;
 
@@ -1047,7 +1053,7 @@ export function resolveCodegenConfig(partial: PartialConfig, toolchain: JsToolch
   const arch = partial.arch ?? host.arch;
   const { linux, darwin, windows, freebsd, darwinCross, buildType, release, ci, buildkite, asan, ...base } =
     resolveBase(partial, host, os, arch, toolchain);
-  return { ...base, mode: "codegen", host, os, x64: arch === "x64" };
+  return { ...base, mode: "codegen", host, os, x64: arch === "x64", slim: resolveSlim(partial.slim) };
 }
 
 /** What `--variant` adds to each "this executable doesn't include" message. */
@@ -1642,6 +1648,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     canaryRevision,
     webkitVersion,
     variant: partial.variant ?? "",
+    slim: resolveSlim(partial.slim),
   };
 }
 
@@ -1954,6 +1961,7 @@ export function formatConfig(cfg: Config, exe: string): string {
   if (!cfg.webAssembly) features.push("webassembly:off");
   if (!cfg.shadowRealm) features.push("shadow-realm:off");
   if (!cfg.ffi) features.push("ffi:off");
+  if (cfg.slim.length > 0) features.push(`slim:${cfg.slim.join("+")}`);
   if (!cfg.canary) features.push("canary:off");
   // Non-default modes — show so you notice when a build is unusual.
   if (cfg.webkit !== "prebuilt") features.push(`webkit:${cfg.webkit}`);
