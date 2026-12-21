@@ -41,6 +41,8 @@ const options = readOptions({
   /** engine-directory.ts reads it. */
   engineDirectory: "path?",
   builtinUses: "path?",
+  /** bun-slim (`--slim=js_minify`): the modules without indentation and line breaks. */
+  minifyWhitespace: "flag",
 });
 const { debug, codegenPath, typesPath, builtinUses } = options;
 const macros = { debug, typesOnly: new Set(options.typesOnly) };
@@ -160,7 +162,7 @@ for (const id of jsModules) {
 }
 
 const bundled = await bundleEach(BASE, preprocessed, {
-  minify: { syntax: !debug, keepNames: !debug },
+  minify: { syntax: !debug, keepNames: !debug, whitespace: !debug && options.minifyWhitespace },
   external: [...builtinModules],
   define: { ...definesFor(options), __intrinsic__debug: debug ? "$debug_log_enabled" : "false" },
 });
@@ -182,6 +184,8 @@ for (const [id, output] of bundled) {
         throw new Error(`Builtin Bundler: do not use import.meta.require() (in ${file_path}))`);
       })
       .replace(/return \$\nexport /, "return")
+      // the same with whitespace minified: `return $export{...}`
+      .replace(/return \$export(?=\{)/, "return")
       .replace(/__intrinsic__/g, "@")
       .replace(/__no_intrinsic__/g, "") + "\n";
   captured = captured.replace(

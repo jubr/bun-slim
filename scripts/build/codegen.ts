@@ -713,6 +713,7 @@ function emitJsModules(ctx: Ctx): void {
       modulesPath,
       typesOnly: typesOnlySchemas(cfg, sources),
       webkitVersion: webkitVersionName(cfg.webkitVersion),
+      minifyWhitespace: cfg.slim.includes("js_minify"),
       ...guarded.options,
     },
   });

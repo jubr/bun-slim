@@ -16,6 +16,8 @@
 import { BuildError } from "./error.ts";
 
 export const SLIM_PARTS = [
+  /** The built-in JS modules (`src/js`) are bundled with whitespace minified. */
+  "js_minify",
   /** Rust is compiled with `opt-level=s` (MinSizeRel only). `z` inlines differently and fails the trim link. */
   "rust_size",
 ] as const;
