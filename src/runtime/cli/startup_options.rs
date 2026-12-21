@@ -590,7 +590,9 @@ pub(crate) fn warn_of_ignored_options(words: &[&[u8]]) {
 #[inline(never)]
 pub(crate) fn reject_unusable_bunfig_settings(ctx: &mut ContextData, named_file: Option<&[u8]>) {
     // The file may be there for `bun`. Nobody chose to leave the package manager out of this executable, so it resolves as with "disable".
-    if !is_trimmed() && is_removed(Feature::Install) {
+    if (!is_trimmed() || bun_standalone_graph::Graph::is_cut_runtime())
+        && is_removed(Feature::Install)
+    {
         ctx.debug.global_cache = GlobalCache::disable;
     }
     let obstacle_to_code = obstacle_in_this_executable(RuntimeRequirement::RuntimeCode);

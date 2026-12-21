@@ -993,7 +993,9 @@ pub(crate) mod command {
                 return boot_standalone(graph?, uninit);
             }
             // Only `bun build --compile` removes the command line, so this file had a program.
-            if bun_removable_features::is_removed(bun_removable_features::Feature::Tools) {
+            if bun_removable_features::is_removed(bun_removable_features::Feature::Tools)
+                && !bun_standalone_graph::Graph::is_cut_runtime()
+            {
                 bun_standalone_graph::Graph::exit_without_program();
             }
         }

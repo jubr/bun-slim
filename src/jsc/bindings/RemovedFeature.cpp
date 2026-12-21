@@ -139,6 +139,8 @@ static void writeOffset(intptr_t offset)
 
 // src/trim/removable_features/state.rs
 extern "C" intptr_t Bun__placeInRemovedCode[2];
+// src/standalone_graph/StandaloneModuleGraph.rs
+extern "C" bool Bun__isCutRuntime();
 
 extern "C" JSC::EncodedJSValue Bun__throwForRemovedFeature(JSC::JSGlobalObject* globalObject, uint16_t feature)
 {
@@ -164,11 +166,12 @@ extern "C" [[noreturn]] void Bun__abortForRemovedFeature(uint16_t feature)
     auto text = Bun::textOfRemovableFeature(static_cast<JSC::RemovableFeature>(feature)).span();
     const char* beBun = getenv("BUN_BE_BUN");
     bool actsAsBun = beBun && *beBun;
-    bool isTrimmed = JSC::Bun__removableFeatureState.isTrimmed;
+    bool isCutRuntime = Bun__isCutRuntime();
+    bool isTrimmed = JSC::Bun__removableFeatureState.isTrimmed && !isCutRuntime;
     Bun::writeToStandardError(actsAsBun ? "error: BUN_BE_BUN is set, but this executable doesn't include "_span : isTrimmed ? "error: --trim removed "_span
                                                                                                                             : "error: This executable doesn't include "_span);
     Bun::writeToStandardError(text);
-    if (actsAsBun) {
+    if (actsAsBun || isCutRuntime) {
         Bun::writeToStandardError(". Run bun instead.\n"_span);
         _exit(70);
     }

@@ -2284,6 +2284,52 @@ export function inOther() {
     expect(exitCode).toBe(0);
   });
 
+  test.concurrent(
+    "an executable with --bun-slim-runtime is bun, and what is compiled on it is not",
+    async () => {
+      using dir = tempDir("build-compile-cut-runtime", {
+        "runtime.js": `console.log("runtime program ran");`,
+        "script.ts": `
+        import { execFileSync, fork } from "node:child_process";
+        const argument: string = process.argv[2];
+        if (argument === "child") {
+          console.log("child", !!process.send);
+          process.disconnect?.();
+        } else {
+          console.log("script", argument);
+          console.log(execFileSync(process.execPath, [import.meta.path, "child"]).toString().trim());
+          fork(import.meta.path, ["child"]);
+        }
+      `,
+        "app.ts": `console.log("app", process.argv.slice(2).join(" "));`,
+      });
+      const run = async (...cmd: string[]) => {
+        await using proc = Bun.spawn({ cmd, env: bunEnv, cwd: String(dir), stderr: "pipe" });
+        const [stdout, stderr, exitCode] = await Promise.all([proc.stdout.text(), proc.stderr.text(), proc.exited]);
+        return { stdout, stderr, exitCode };
+      };
+      const exe = (name: string) => join(String(dir), isWindows ? `${name}.exe` : name);
+      const build = (...args: string[]) => run(bunExe(), "build", "--compile", ...args);
+
+      expect(await build("--compile-exec-argv=--bun-slim-runtime", "runtime.js", "--outfile", exe("rt"))).toMatchObject(
+        {
+          exitCode: 0,
+        },
+      );
+      expect(await run(exe("rt"), "-e", "console.log(1)")).toMatchObject({ stdout: "1\n", exitCode: 0 });
+      expect(await run(exe("rt"), "script.ts", "a")).toMatchObject({
+        stdout: "script a\nchild false\nchild true\n",
+        exitCode: 0,
+      });
+
+      expect(await build(`--compile-executable-path=${exe("rt")}`, "app.ts", "--outfile", exe("app"))).toMatchObject({
+        exitCode: 0,
+      });
+      expect(await run(exe("app"), "-e", "x")).toMatchObject({ stdout: "app -e x\n", exitCode: 0 });
+    },
+    60_000,
+  );
+
   test("compile with embedded resources uses correct module prefix", async () => {
     using dir = tempDir("build-compile-embedded-resources", {
       "app.js": `

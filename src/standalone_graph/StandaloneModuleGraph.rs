@@ -5,6 +5,7 @@
 use bun_sort::SortByNumber;
 use core::mem::{align_of, size_of};
 use core::ptr::NonNull;
+use core::sync::atomic::{AtomicBool, Ordering};
 use std::io::Write as _;
 use std::sync::Arc;
 
@@ -123,6 +124,16 @@ pub const BASE_PUBLIC_PATH_WITH_DEFAULT_SUFFIX: &str = const_format::concatcp!("
 pub const BASE_PUBLIC_PATH_WITH_DEFAULT_SUFFIX: &str = const_format::concatcp!("/$bunfs/", "root/");
 
 static INSTANCE: bun_core::Once<StandaloneModuleGraph> = bun_core::Once::new();
+
+/// `scripts/slim/cut.ts` passes this as `--compile-exec-argv` of the program that cuts a runtime.
+const CUT_RUNTIME_FLAG: &[u8] = b"--bun-slim-runtime";
+
+static IS_CUT_RUNTIME: AtomicBool = AtomicBool::new(false);
+
+#[unsafe(no_mangle)]
+extern "C" fn Bun__isCutRuntime() -> bool {
+    StandaloneModuleGraph::is_cut_runtime()
+}
 
 impl StandaloneModuleGraph {
     pub fn get_ref() -> Option<&'static StandaloneModuleGraph> {
@@ -3444,7 +3455,26 @@ impl StandaloneModuleGraph {
         )))]
         let data: Option<(*mut u8, usize)> = None;
         let (base, len) = data?;
+        // Before `from_payload` sets the graph globally: a cut runtime has to look like a plain `bun` to everything else.
+        if Self::marks_cut_runtime(base, len) {
+            IS_CUT_RUNTIME.store(true, Ordering::Relaxed);
+            return None;
+        }
         Self::from_payload(base, len, None).transpose()
+    }
+
+    /// Was this executable cut from the runtime by `scripts/slim/cut.ts`? Then it is `bun`, not the program it holds.
+    pub fn is_cut_runtime() -> bool {
+        IS_CUT_RUNTIME.load(Ordering::Relaxed)
+    }
+
+    fn marks_cut_runtime(base: *mut u8, len: usize) -> bool {
+        let Some(offsets) = Self::read_offsets(base, len) else {
+            return false;
+        };
+        // SAFETY: read-only subrange of the payload, as `from_bytes` reads it.
+        let exec_argv = unsafe { slice_to_z(base, len, offsets.compile_exec_argv_ptr) };
+        strings::tokenize_any(exec_argv.as_bytes(), b" \t\n\r").any(|word| word == CUT_RUNTIME_FLAG)
     }
 
     /// For an executable that can run nothing but its embedded program, and found none.
