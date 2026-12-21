@@ -1192,7 +1192,9 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
   // defaults to dlopen so both APIs share Apple's libsqlite3 (one library,
   // one POSIX-lock inode map — howtocorrupt.html §2.2.1); Linux/Windows
   // link the bundled amalgamation.
-  const staticSqlite = partial.staticSqlite ?? !darwin;
+  // bun-slim (`--slim=sqlite_dlopen`) takes the macOS default on Linux and Windows too.
+  const slim = resolveSlim(partial.slim);
+  const staticSqlite = partial.staticSqlite ?? (!darwin && !slim.includes("sqlite_dlopen"));
 
   // Static libatomic: on by default. Arch/Manjaro don't ship libatomic.a —
   // those users pass --static-libatomic=off. Not auto-detected: the link
@@ -1650,7 +1652,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     canaryRevision,
     webkitVersion,
     variant: partial.variant ?? "",
-    slim: resolveSlim(partial.slim),
+    slim,
   };
 }
 
