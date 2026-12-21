@@ -11,11 +11,12 @@ import { pathToFileURL } from "node:url";
 import { root as sourcesRoot, type Sources } from "../glob-sources.ts";
 import { builtinUsesJson, emitAotCodegen, type EngineSources } from "./aot.ts";
 import { generateBuildOptionsRs } from "./buildOptionsRs.ts";
-import { webkitVersionName, type CodegenFields } from "./config.ts";
+import { variantNotice, webkitVersionName, type CodegenFields } from "./config.ts";
 import { BuildError, assert } from "./error.ts";
 import type { Graph } from "./graph.ts";
 import { generateJsonByteClass } from "./jsonByteClass.ts";
 import { quote, quoteArgs, slash } from "./shell.ts";
+import { slimJsStubs } from "./slim.ts";
 import { generateXmlByteClass } from "./xmlByteClass.ts";
 
 // The individual emit functions take these four params. Bundled to keep
@@ -714,6 +715,8 @@ function emitJsModules(ctx: Ctx): void {
       typesOnly: typesOnlySchemas(cfg, sources),
       webkitVersion: webkitVersionName(cfg.webkitVersion),
       minifyWhitespace: cfg.slim.includes("js_minify"),
+      slimStubs: slimJsStubs(cfg.slim),
+      slimNotice: variantNotice(cfg.variant),
       ...guarded.options,
     },
   });

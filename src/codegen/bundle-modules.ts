@@ -43,6 +43,10 @@ const options = readOptions({
   builtinUses: "path?",
   /** bun-slim (`--slim=js_minify`): the modules without indentation and line breaks. */
   minifyWhitespace: "flag",
+  /** bun-slim: `<module>=<name>` of the modules left out (scripts/build/slim.ts). */
+  slimStubs: "list?",
+  /** bun-slim: what `--variant` adds to the message of such a module. */
+  slimNotice: "text?",
 });
 const { debug, codegenPath, typesPath, builtinUses } = options;
 const macros = { debug, typesOnly: new Set(options.typesOnly) };
@@ -65,12 +69,29 @@ const jsModules = moduleList.slice(0, nativeStartIndex);
 
 const transpiler = new Bun.Transpiler({ loader: "tsx" });
 
-function preprocessModule(id: string): string {
+const slimStubs = new Map(options.slimStubs.map(stub => stub.split("=") as [string, string]));
+for (const module of slimStubs.keys()) {
+  if (!jsModules.includes(`${module}.ts`) && !jsModules.includes(`${module}.js`)) {
+    throw new Error(`--slim-stubs: src/js has no module ${module}`);
+  }
+}
+
+/** The source of a module that `--slim` leaves out, under the `name` its error gives. */
+function slimStub(name: string): string {
+  const notice = options.slimNotice ? `. ${options.slimNotice}` : "";
+  const message = JSON.stringify(`${name} is not available in this build (bun-slim)${notice}`);
+  return `function unavailable() {\n  throw new Error(${message});\n}\nexport default unavailable();\n`;
+}
+
+function moduleSource(id: string): string {
   const file = path.join(BASE, id);
   // A module of compiled programs alone: nothing that `bun run` evaluates asks for it.
-  const input = fs.existsSync(file)
+  return fs.existsSync(file)
     ? fs.readFileSync(file, "utf8")
     : `throw new Error(${JSON.stringify(id + " is a module of compiled programs alone")});\nexport default undefined;\n`;
+}
+
+function preprocessModule(id: string, input: string): string {
   assertNoStoredFunctionBehindComma(input, id);
 
   if (!/\bexport\s+(?:function|class|const|default|{)/.test(input)) {
@@ -155,7 +176,11 @@ ${importStatements.join("\n")}
 const preprocessed = new Map<string, string>();
 for (const id of jsModules) {
   try {
-    preprocessed.set(id, preprocessModule(id));
+    let text = preprocessModule(id, moduleSource(id));
+    const slimName = slimStubs.get(id.replace(/\.[jt]s$/, ""));
+    // Only now replaced: the AOT code generator numbers the native calls of the real sources, and these numbers have to match.
+    if (slimName) text = preprocessModule(id, slimStub(slimName));
+    preprocessed.set(id, text);
   } catch (thrown) {
     fail(errorIn(`src/js/${id}`, thrown));
   }

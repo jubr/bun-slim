@@ -1041,6 +1041,7 @@ export type CodegenFields = Pick<
   | "nodejsVersion"
   | "webkitVersion"
   | "slim"
+  | "variant"
   | keyof JsToolchain
 >;
 
@@ -1053,7 +1054,8 @@ export function resolveCodegenConfig(partial: PartialConfig, toolchain: JsToolch
   const arch = partial.arch ?? host.arch;
   const { linux, darwin, windows, freebsd, darwinCross, buildType, release, ci, buildkite, asan, ...base } =
     resolveBase(partial, host, os, arch, toolchain);
-  return { ...base, mode: "codegen", host, os, x64: arch === "x64", slim: resolveSlim(partial.slim) };
+  const slim = resolveSlim(partial.slim);
+  return { ...base, mode: "codegen", host, os, x64: arch === "x64", slim, variant: partial.variant ?? "" };
 }
 
 /** What `--variant` adds to each "this executable doesn't include" message. */

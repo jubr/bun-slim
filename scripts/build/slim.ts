@@ -18,6 +18,12 @@ import { BuildError } from "./error.ts";
 export const SLIM_PARTS = [
   /** The built-in JS modules (`src/js`) are bundled with whitespace minified. */
   "js_minify",
+  /** `node:test` (`bun:test` stays). */
+  "node_test",
+  /** `node:wasi`. */
+  "wasi",
+  /** `node:stream/iter` and `node:zlib/iter`. */
+  "stream_iter",
   /** Rust is compiled with `opt-level=s` (MinSizeRel only). `z` inlines differently and fails the trim link. */
   "rust_size",
 ] as const;
@@ -41,4 +47,37 @@ export function resolveSlim(spec: string | undefined): readonly SlimPart[] {
     }
   }
   return SLIM_PARTS.filter(part => on.has(part));
+}
+
+/**
+ * The built-in JS modules a part leaves out, as paths in `src/js` without the extension, by the name their error gives.
+ * `bundle-modules.ts` swaps each for a module that throws `<name> is not available in this build (bun-slim)` when it is
+ * first loaded.
+ */
+const SLIM_JS_STUBS: Partial<Record<SlimPart, Record<string, string[]>>> = {
+  node_test: { "node:test": ["node/test", "internal/test_runner/mock_timers"] },
+  wasi: { "node:wasi": ["node/wasi"] },
+  stream_iter: {
+    "node:zlib/iter": ["node/zlib.iter"],
+    // `from`, `types` and `utils` of internal/streams/iter stay: node:quic loads them.
+    "node:stream/iter": [
+      "node/stream.iter",
+      "internal/streams/iter/broadcast",
+      "internal/streams/iter/classic",
+      "internal/streams/iter/consumers",
+      "internal/streams/iter/duplex",
+      "internal/streams/iter/pull",
+      "internal/streams/iter/push",
+      "internal/streams/iter/ringbuffer",
+      "internal/streams/iter/share",
+      "internal/streams/iter/transform",
+    ],
+  },
+};
+
+/** `<module>=<name>` for every module that a part which is on leaves out. */
+export function slimJsStubs(slim: readonly SlimPart[]): string[] {
+  return slim.flatMap(part =>
+    Object.entries(SLIM_JS_STUBS[part] ?? {}).flatMap(([name, modules]) => modules.map(module => `${module}=${name}`)),
+  );
 }
