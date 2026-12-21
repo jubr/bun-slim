@@ -29,7 +29,25 @@
 #include <sys/mman.h>
 #endif
 
+// src/runtime/removed_feature.rs
+extern "C" const char* Bun__variantNotice(size_t* length);
+
 namespace Bun {
+
+static std::span<const char> variantNotice()
+{
+    size_t length = 0;
+    const char* notice = Bun__variantNotice(&length);
+    return { notice, length };
+}
+
+static WTF::String withVariantNotice(const WTF::String& message)
+{
+    auto notice = variantNotice();
+    if (notice.empty())
+        return message;
+    return WTF::makeString(message, ' ', WTF::String::fromUTF8(notice));
+}
 
 static const RemovableFeatureText* findText(uint16_t index)
 {
@@ -90,7 +108,7 @@ static JSC::EncodedJSValue throwFeatureRemovedError(JSC::JSGlobalObject* globalO
         JSC::throwException(globalObject, scope, createCodeGenerationFromStringsError(globalObject));
         return {};
     }
-    auto* error = JSC::createError(globalObject, messageOfRemovedFeature(api, feature));
+    auto* error = JSC::createError(globalObject, withVariantNotice(messageOfRemovedFeature(api, feature)));
     Bun::putDirectNamed(vm, error, "code"_s, JSC::jsString(vm, WTF::String("ERR_FEATURE_REMOVED"_s)));
     JSC::throwException(globalObject, scope, error);
     return {};
@@ -110,6 +128,15 @@ static void writeToStandardError(std::span<const char> text)
     if (poll(&standardError, 1, 0) > 0)
         (void)!write(STDERR_FILENO, text.data(), text.size());
 #endif
+}
+
+[[noreturn]] static void exitForRemovedFeature()
+{
+    if (auto notice = variantNotice(); !notice.empty()) {
+        writeToStandardError(notice);
+        writeToStandardError("\n"_span);
+    }
+    _exit(70);
 }
 
 static void writeFeatureNumber(uint16_t feature)
@@ -173,12 +200,12 @@ extern "C" [[noreturn]] void Bun__abortForRemovedFeature(uint16_t feature)
     Bun::writeToStandardError(text);
     if (actsAsBun || isCutRuntime) {
         Bun::writeToStandardError(". Run bun instead.\n"_span);
-        _exit(70);
+        Bun::exitForRemovedFeature();
     }
     Bun::writeToStandardError(isTrimmed ? " from this executable, but the program needs it."_span : ", but the program needs it."_span);
     if (Bun::isRemovedByRequest(feature)) {
         Bun::writeToStandardError(" It is listed in compile.trim.remove.\n"_span);
-        _exit(70);
+        Bun::exitForRemovedFeature();
     }
     Bun::writeToStandardError(getenv("BUN_OPTIONS") ? " An option in BUN_OPTIONS may be the cause. If not, this is a bug in Bun."_span : " This is a bug in Bun."_span);
     Bun::writeToStandardError(" Please report it with this number: "_span);
@@ -188,13 +215,13 @@ extern "C" [[noreturn]] void Bun__abortForRemovedFeature(uint16_t feature)
             Bun::writeOffset(offset);
     }
     Bun::writeToStandardError("\n"_span);
-    _exit(70);
+    Bun::exitForRemovedFeature();
 }
 
 extern "C" [[noreturn]] void Bun__abortForRemovedLocaleData()
 {
     Bun::writeToStandardError("error: the locale data this program needs was removed by --trim. Add the locale to compile.trim.locales to keep it.\n"_span);
-    _exit(70);
+    Bun::exitForRemovedFeature();
 }
 
 // Without this ICU would take the item for one that it never had, and answer something else.
@@ -212,7 +239,7 @@ extern "C" bool Bun__throwIfModuleIsRemoved(JSC::JSGlobalObject* globalObject, u
         return false;
     auto& vm = JSC::getVM(globalObject);
     auto scope = DECLARE_THROW_SCOPE(vm);
-    auto message = Bun::moduleNotCompiledInMessage(WTF::String::fromUTF8(std::span { specifier, length }));
+    auto message = Bun::withVariantNotice(Bun::moduleNotCompiledInMessage(WTF::String::fromUTF8(std::span { specifier, length })));
 #if ENABLE(AOT)
     if (vm.hasCompiledCode())
         message = JSC::withAOTErrorNote(message);

@@ -638,7 +638,8 @@ impl CheckCommand {
                 Throw,
                 {
                     usage_error(format_args!(
-                        "--aot needs the ahead-of-time compiler, which this executable doesn't include"
+                        "--aot needs the ahead-of-time compiler, which this executable doesn't include{}",
+                        crate::removed_feature::VARIANT_SUFFIX
                     ))
                 },
                 compile_check::exec,

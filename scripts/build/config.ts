@@ -447,6 +447,11 @@ export interface Config {
   /** The file that keeps `revision` from following HEAD. */
   revisionPin: string | undefined;
   canaryRevision: string;
+  /**
+   * `--variant="bun-slim v1.5.0-0"`: the "this executable doesn't include" messages end by naming this build. Empty: they
+   * are upstream's. Not part of `--version`.
+   */
+  variant: string;
   /** Node.js compat version. Default in versions.ts; override to test a bump. */
   nodejsVersion: string;
   nodejsAbiVersion: string;
@@ -536,6 +541,8 @@ export interface PartialConfig {
   osxDeploymentTarget?: string;
   /** Windows sysroot (xwin splat, VS layout). Only used when cross-compiling for os=windows. */
   winsysroot?: string;
+  /** See {@link Config.variant}. */
+  variant?: string;
   // Version pins (defaults in versions.ts).
   nodejsVersion?: string;
   nodejsAbiVersion?: string;
@@ -1041,6 +1048,11 @@ export function resolveCodegenConfig(partial: PartialConfig, toolchain: JsToolch
   const { linux, darwin, windows, freebsd, darwinCross, buildType, release, ci, buildkite, asan, ...base } =
     resolveBase(partial, host, os, arch, toolchain);
   return { ...base, mode: "codegen", host, os, x64: arch === "x64" };
+}
+
+/** What `--variant` adds to each "this executable doesn't include" message. */
+export function variantNotice(variant: string): string {
+  return variant === "" ? "" : `This is ${variant}, a smaller build of Bun: https://github.com/jubr/bun-slim`;
 }
 
 export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Config {
@@ -1629,6 +1641,7 @@ export function resolveConfig(partial: PartialConfig, toolchain: Toolchain): Con
     nodejsAbiVersion,
     canaryRevision,
     webkitVersion,
+    variant: partial.variant ?? "",
   };
 }
 

@@ -1247,7 +1247,8 @@ pub(crate) fn load_program_file() -> Option<&'static Graph> {
     }
     if bun_removable_features::is_trimmed() {
         bun_core::err_generic!(
-            "--aot-program-file needs the whole runtime, and --trim removed parts of this executable. Run bun instead"
+            "--aot-program-file needs the whole runtime, and --trim removed parts of this executable. Run bun instead{}",
+            crate::removed_feature::VARIANT_SUFFIX
         );
         Global::exit(1);
     }

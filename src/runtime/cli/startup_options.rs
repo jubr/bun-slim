@@ -16,6 +16,7 @@ use crate::cli::arguments::{
     AUTO_REQUIREMENTS, AUTO_TABLE, BUNDLED_CA_PARAM, CODE_GENERATION_PARAM, HOT_RELOAD_PARAMS,
     INSTALL_PARAM, NODE_SHORT_ALIASES, ParamType, UNHANDLED_REJECTIONS_PARAM,
 };
+use crate::removed_feature::VARIANT_SUFFIX;
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum RowName {
@@ -154,6 +155,12 @@ impl UnusableOption {
         };
         out.extend_from_slice(what_happens);
         out.extend_from_slice(reason);
+        if matches!(
+            self.obstacle,
+            Obstacle::FeatureRemoved | Obstacle::NoCommandLine
+        ) {
+            out.extend_from_slice(VARIANT_SUFFIX.as_bytes());
+        }
     }
 }
 

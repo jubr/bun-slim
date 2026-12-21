@@ -492,6 +492,7 @@ const configFlags: { [K in keyof Required<PartialConfig>]: ConfigFlagKind<NonNul
   macosSdk: "string",
   osxDeploymentTarget: "string",
   winsysroot: "string",
+  variant: "string",
   nodejsVersion: "string",
   nodejsAbiVersion: "string",
   nodejsV8Version: "string",

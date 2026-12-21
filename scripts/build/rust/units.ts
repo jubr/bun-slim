@@ -23,7 +23,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative } from "node:path";
-import type { Config } from "../config.ts";
+import { variantNotice, type Config } from "../config.ts";
 import { assert } from "../error.ts";
 import { dylibPathVar, envify } from "./cargo-env.ts";
 import type { ManifestLints, MetadataPackage, RustPlan, RustcTargetInfo, UnitGraphUnit } from "./plan.ts";
@@ -575,6 +575,8 @@ function rustcUnitManifest(ctx: ManifestContext, unit: RustUnit): RustcUnitManif
   if (unit.kind === "bin") env.CARGO_BIN_NAME = unit.targetName;
   if (unit.buildScript !== undefined) env.OUT_DIR = unit.buildScript.scriptOutDir!;
   if (unit.isStd) env.RUSTC_BOOTSTRAP = "1";
+  // Only this crate reads it, so a new name recompiles it and the link, not the workspace.
+  if (unit.pkg.name === "bun_runtime" && cfg.variant !== "") env.BUN_SLIM_VARIANT_NOTICE = variantNotice(cfg.variant);
 
   return {
     kind: unit.kind,
