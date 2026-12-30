@@ -138,6 +138,7 @@ jobs:
       version: ${{ steps.next.outputs.version }}
       n: ${{ steps.next.outputs.n }}
       sha: ${{ steps.next.outputs.sha }}
+      cross_version: ${{ steps.next.outputs.cross_version }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -172,12 +173,18 @@ jobs:
             echo "::error::$BUILD_REF is the branch of v${BASH_REMATCH[1]}-${BASH_REMATCH[2]}, but the next release is v${version}-${n}"
             exit 1
           fi
+          want=ad79f852213c68ea156561810199d2f8cf11ed98
+          git fetch -q origin bun-v1.5.0-cross || git fetch -q https://github.com/oven-sh/bun.git pull/50122/head
+          got="$(git rev-parse FETCH_HEAD)"
+          [[ "$got" == "$want" ]] || { echo "::error::bun-v1.5.0-cross is $got, want $want"; exit 1; }
+          cross_version="$(git show "$got:package.json" | jq -r .version)"
           {
             echo "version=$version"
             echo "n=$n"
             echo "sha=$(git rev-parse HEAD)"
+            echo "cross_version=$cross_version"
           } >> "$GITHUB_OUTPUT"
-          echo "bun-slim-v${version}-${n}" >> "$GITHUB_STEP_SUMMARY"
+          echo "bun-slim-v${version}-${n} cross ${cross_version}" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Build ${{ matrix.target }}
@@ -427,6 +434,96 @@ jobs:
         with:
           name: slim-sizes-${{ matrix.target }}
           path: dist/sizes-${{ matrix.target }}.json
+          if-no-files-found: error
+
+  # Full Bun from bun-v1.5.0-cross (oven-sh/bun#50122): compile --target --trim with AOT. Same hosts as `build`.
+  cross:
+    name: Cross ${{ matrix.target }}
+    needs: [prep, plan]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && github.event_name != 'schedule' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    env:
+      NAME_SUFFIX: ${{ matrix.target }}-v${{ needs.plan.outputs.cross_version }}-${{ needs.plan.outputs.n }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            host: x64
+            runner: ubuntu-24.04
+          - target: linux-arm64
+            host: arm64
+            runner: ubuntu-24.04-arm
+          - target: darwin-x64
+            host: arm64
+            runner: ubuntu-24.04-arm
+            rust_targets: x86_64-apple-darwin
+          - target: darwin-arm64
+            host: arm64
+            runner: ubuntu-24.04-arm
+            rust_targets: aarch64-apple-darwin
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 1
+
+      - uses: ./.github/actions/slim-setup-bun
+
+      - name: Install the toolchain
+        uses: ./.github/actions/slim-toolchain
+        with:
+          rust-targets: ${{ matrix.rust_targets }}
+
+      - name: Fetch bun-v1.5.0-cross
+        id: cross
+        run: echo "src=$(.github/scripts/slim/fetch-cross.sh cross)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache restore cross deps
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            cross/vendor
+            ~/.bun/build-cache
+            !~/.bun/build-cache/tarballs
+            !~/.bun/build-cache/ccache
+          key: slim-cross-deps-${{ matrix.host }}-ad79f85221
+          restore-keys: |
+            slim-cross-deps-${{ matrix.host }}-
+
+      - name: Build bun-cross
+        timeout-minutes: 150
+        run: .github/scripts/slim/compile-cross.sh "${{ matrix.target }}" "${{ steps.cross.outputs.src }}"
+
+      - name: Cache save cross deps
+        if: success()
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            cross/vendor
+            ~/.bun/build-cache
+            !~/.bun/build-cache/tarballs
+            !~/.bun/build-cache/ccache
+          key: slim-cross-deps-${{ matrix.host }}-ad79f85221
+
+      - name: Verify bun-cross
+        run: .github/scripts/slim/verify-cross.sh "${{ matrix.target }}" out/cross/bun-cross "${{ steps.cross.outputs.src }}"
+
+      - name: Package
+        run: |
+          mkdir -p dist
+          name="bun-cross-$NAME_SUFFIX"
+          mkdir -p "dist/$name"
+          cp out/cross/bun-cross "dist/$name/bun-cross"
+          (cd dist && zip -qr "$name.zip" "$name" && rm -r "$name" && sha256sum "$name.zip" > "$name.zip.sha256")
+          ls -l dist
+
+      - name: Attach bun-cross
+        uses: actions/upload-artifact@v7
+        with:
+          name: bun-cross-${{ env.NAME_SUFFIX }}
+          path: dist/bun-cross-${{ env.NAME_SUFFIX }}.zip*
           if-no-files-found: error
 
   # `bun compile` only builds for the platform it runs on, so each target is measured on a host of its own.

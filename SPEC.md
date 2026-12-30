@@ -128,7 +128,7 @@ T16|x|bump-bun-1-5: docs/slim, README, `maintaining-slim-patchsets`, sync script
 T17|x|bump-bun-1-5: build all 4 targets green, `verify.sh` passes, `--explain` checked|V1,V8,V9,V29
 T18|x|bump-bun-1-5: README size table from real numbers, baselines included|V10,V27
 T19|x|bump-bun-1-5: branch `bun-v1.5.0-cross` at oven-sh/bun#50122 head|V4,V31
-T20|.|bump-bun-1-5: cross-build full 50122 Buns for 4 archs|V32,I.ci,I.cross
+T20|x|bump-bun-1-5: cross-build full 50122 Buns for 4 archs|V32,I.ci,I.cross
 T21|.|bump-bun-1-5: baseline on linux-x64 host with `--target`, drop native runners|V27,V33,I.baseline
 T22|.|bump-bun-1-5: ship `bun-cross` zips in bun-slim release + packslip + size table|V10,V27,V32,V34,I.rel,I.packslip,I.sizes
 T23|.|bump-bun-1-5: docs, README, `maintaining-slim-patchsets` describe cross Buns|I.docs
