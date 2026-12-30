@@ -526,25 +526,13 @@ jobs:
           path: dist/bun-cross-${{ env.NAME_SUFFIX }}.zip*
           if-no-files-found: error
 
-  # `bun compile` only builds for the platform it runs on, so each target is measured on a host of its own.
+  # One linux-x64 Bun from bun-v1.5.0-cross compiles --target for every arch. Failure shows dashes.
   baseline:
-    name: Baseline ${{ matrix.target }}
-    needs: [plan]
-    if: ${{ !cancelled() && needs.plan.result == 'success' && github.event_name != 'schedule' }}
-    runs-on: ${{ matrix.runner }}
+    name: Baseline
+    needs: [plan, cross]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.cross.result == 'success' && github.event_name != 'schedule' }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: linux-x64
-            runner: ubuntu-24.04
-          - target: linux-arm64
-            runner: ubuntu-24.04-arm
-          - target: darwin-arm64
-            runner: macos-26
-          - target: darwin-x64
-            runner: macos-15-intel
     steps:
       - uses: actions/checkout@v7
         with:
@@ -553,17 +541,37 @@ jobs:
 
       - uses: ./.github/actions/slim-setup-bun
 
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          pattern: bun-cross-*-v*
+          merge-multiple: true
+
       - name: Measure bun compile and bun compile --trim
         run: |
-          official="$(.github/scripts/slim/cutter.sh)"
-          mkdir -p dist
-          bun scripts/slim/baseline.ts --target "${{ matrix.target }}" --out "dist/sizes-baseline-${{ matrix.target }}.json" --bun "$official"
+          set -euo pipefail
+          mkdir -p dist sizes
+          host=""
+          declare -A exe
+          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
+            zip="dist/bun-cross-${target}-v${{ needs.plan.outputs.cross_version }}-${{ needs.plan.outputs.n }}.zip"
+            test -f "$zip"
+            unzip -qo "$zip" -d dist
+            bin="dist/bun-cross-${target}-v${{ needs.plan.outputs.cross_version }}-${{ needs.plan.outputs.n }}/bun-cross"
+            chmod +x "$bin"
+            exe[$target]="$bin"
+            [[ "$target" == linux-x64 ]] && host="$bin"
+          done
+          test -n "$host"
+          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64; do
+            bun scripts/slim/baseline.ts --target "$target" --out "sizes/sizes-baseline-${target}.json" --bun "$host" --exe "${exe[$target]}"
+          done
 
       - name: Attach the sizes
         uses: actions/upload-artifact@v7
         with:
-          name: slim-sizes-baseline-${{ matrix.target }}
-          path: dist/sizes-baseline-${{ matrix.target }}.json
+          name: slim-sizes-baseline
+          path: sizes/sizes-baseline-*.json
           if-no-files-found: error
 
   release:
@@ -602,6 +610,12 @@ jobs:
         with:
           path: sizes
           pattern: slim-sizes-*
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: sizes
+          pattern: slim-sizes-baseline
           merge-multiple: true
 
       # The notes (why + the size table) and the same table at the top of README.md.
