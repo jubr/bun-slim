@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Stock release build of the full Bun on bun-v1.5.0-cross, for one target.
+# Release build of the full Bun on bun-v1.5.0-cross, for one target.
+# --trimmable=on: baseline runs `bun compile --trim`, which needs the trim table.
 #
 #   .github/scripts/slim/compile-cross.sh <target> <srcdir>
 #
@@ -14,7 +15,7 @@ root="$(cd "$(dirname "$0")/../../.." && pwd)"
 cd "$src"
 bun install --frozen-lockfile
 # shellcheck disable=SC2046
-bun scripts/build.ts --profile=release --canary=off $(target_args "$target") --build-dir=build/release-cross
+bun scripts/build.ts --profile=release --canary=off --trimmable=on $(target_args "$target") --build-dir=build/release-cross
 exe="$src/build/release-cross/bun"
 test -x "$exe"
 mkdir -p "$root/out/cross"

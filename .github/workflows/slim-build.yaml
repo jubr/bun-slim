@@ -10,7 +10,7 @@ name: slim-build
 #   plan                    the Bun version and the next free build number N (the names of the artifacts and the tag).
 #   build  (4 in parallel)  restores the prep cache, then builds three levels in succession (see below), verifies the
 #                           two it ships, uploads bun-alone-<target>-v<version>-<N> and bun-slim-<target>-v<version>-<N>.
-#   cross    (4 in parallel)  stock full Bun from bun-v1.5.0-cross, uploaded as bun-cross-<target>-v<cross-version>-<N>.
+#   cross    (4 in parallel)  full Bun from bun-v1.5.0-cross, --trimmable=on, uploaded as bun-cross-<target>-v<cross-version>-<N>.
 #   baseline (linux-x64)    sizes of `bun compile --target` and `--trim` of a one-line program
 #                           with the linux-x64 bun-cross (scripts/slim/baseline.ts). Only the table needs it: a failure shows dashes.
 #   release                 on request (`release` input): one GitHub release with the twelve zips, the sums and
@@ -437,7 +437,7 @@ jobs:
           path: dist/sizes-${{ matrix.target }}.json
           if-no-files-found: error
 
-  # Full Bun from bun-v1.5.0-cross (oven-sh/bun#50122): compile --target --trim with AOT. Same hosts as `build`.
+  # Full Bun from bun-v1.5.0-cross (oven-sh/bun#50122): --trimmable=on so compile --target --trim works. Same hosts as `build`.
   cross:
     name: Cross ${{ matrix.target }}
     needs: [prep, plan]

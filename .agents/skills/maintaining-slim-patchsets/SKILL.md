@@ -167,9 +167,9 @@ Jobs: `prep` -> `plan` -> `build` + `cross` (matrix of 4) + `baseline` -> `relea
   release and checks it against `SHASUMS256.txt`; `$BUN_CUTTER` overrides). It is not the Bun in `LATEST`, which runs the build.
   `cut.ts` runs `bun build --compile --target=bun-<target> --compile-executable-path=<runtime> --trim-without=<list>
   --compile-exec-argv=--bun-slim-runtime`, then reads the result back and fails unless every listed feature is removed.
-- **cross** (same four targets and hosts as `build`): checkout `bun-v1.5.0-cross`, stock `--profile=release --canary=off`,
-  `scripts` `.github/scripts/slim/compile-cross.sh`. Ships `bun-cross-<target>-v<cross-version>-<n>`. linux: run `--version`.
-  darwin: static Mach-O checks.
+- **cross** (same four targets and hosts as `build`): checkout `bun-v1.5.0-cross`, `--profile=release --canary=off --trimmable=on`,
+  `scripts` `.github/scripts/slim/compile-cross.sh`. Ships `bun-cross-<target>-v<cross-version>-<n>`. linux: run `--version` and
+  `build --compile --trim`. darwin: static Mach-O checks, including the `__bun_trim` section.
 - **baseline** (one job, `ubuntu-24.04`): linux-x64 `bun-cross` runs `scripts/slim/baseline.ts --target` for all four
   archs with `--compile-executable-path` of that target's `bun-cross` -> `sizes-baseline-<target>.json`. Waited for by
   `release`, not required.

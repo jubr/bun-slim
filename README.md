@@ -172,7 +172,7 @@ builds a full Bun from `bun-v1.5.0-cross` for each target; one linux-x64 host th
   2. **alone**, end of B: `MinSizeRel`, `--trimmable=on`, then cut. Shipped as `bun-alone-<target>-v<version>-<N>`.
   3. **slim**, end of C: the same with `--slim=all` and a longer cut list. Shipped as `bun-slim-<target>-v<version>-<N>`. It
      reuses the build directory (and ccache) of alone.
-- A `cross` job builds a stock full Bun from `bun-v1.5.0-cross` for each target and ships it as
+- A `cross` job builds a full Bun from `bun-v1.5.0-cross` for each target (`--trimmable=on`, so `--trim` has a table) and ships it as
   `bun-cross-<target>-v<cross-version>-<N>`. A `baseline` job on `ubuntu-24.04` measures `bun compile --target` and
   `--trim` (`scripts/slim/baseline.ts`). If it fails, the table shows dashes.
   The size table comes from the artifacts of the run itself.

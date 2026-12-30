@@ -3,8 +3,8 @@
 #
 #   .github/scripts/slim/verify-cross.sh <target> <exe> <srcdir>
 #
-# linux-*: run --version, expect package.json of srcdir.
-# darwin-*: Mach-O of that arch, system dylibs only, arm64 signed.
+# linux-*: run --version, expect package.json of srcdir, then `build --compile --trim`.
+# darwin-*: Mach-O of that arch, system dylibs only, arm64 signed, trim table section.
 set -euo pipefail
 
 target="$1"
@@ -29,6 +29,11 @@ case "$target" in
       echo "bun-cross links a library outside /usr/lib and /System/Library" >&2
       exit 1
     fi
+    llvm-objdump --macho --section-headers "$exe" > "$tmp/sections.txt"
+    grep -q __bun_trim "$tmp/sections.txt" || {
+      echo "bun-cross has no __bun_trim section: --trim needs --trimmable=on" >&2
+      exit 1
+    }
     ;;
   linux-*)
     unset BUN_BE_BUN BUN_OPTIONS
@@ -38,6 +43,9 @@ case "$target" in
       exit 1
     }
     "$exe" -e 'console.log("ok")' | grep -qx ok
+    tmp="$(mktemp -d)"
+    printf 'console.log("hello");\n' > "$tmp/hello.ts"
+    "$exe" build --compile --trim --compile-executable-path="$exe" "$tmp/hello.ts" --outfile="$tmp/hello"
     ;;
   *) echo "unknown target: $target" >&2; exit 1 ;;
 esac
