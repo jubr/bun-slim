@@ -13,7 +13,7 @@ JIT and run JavaScript that was not compiled ahead of time.
 <!-- slim-sizes:start -->
 **Bun 1.5.0, not released yet**: sizes of [CI run 50947058912](https://github.com/jubr/bun-slim/actions/runs/50947058912).
 "Upstream Bun", `bun-alone` and `bun-slim` are the runtime itself. The two `bun compile` columns are whole executables of a
-one-line program, compiled ahead of time by official Bun 1.5.0.
+one-line program, compiled ahead of time by official Bun 1.5.0. The next build measures them with `bun-v1.5.0-cross`.
 
 | Target | Upstream Bun | `bun-alone` | vs. upstream | `bun-slim` | vs. upstream | `bun compile` | `bun compile --trim` |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -37,7 +37,8 @@ one-line program, compiled ahead of time by official Bun 1.5.0.
 
 - **Upstream Bun**, **`bun-alone`**, **`bun-slim`** are runtimes: what an app is put on top of. "Upstream Bun" is the same
   source as a stock release build.
-- **`bun compile`** and **`bun compile --trim`** are upstream's baselines: whole executables, compiled ahead of time (AOT).
+- **`bun compile`** and **`bun compile --trim`** are AOT baselines: whole executables of a one-line program, built by the
+  full Bun of `bun-v1.5.0-cross` (oven-sh/bun#50122) so one linux-x64 host can `--target` every arch.
   `--trim` is far smaller than `bun-slim`. Use it if your program compiles ahead of time: it has no JIT, and
   [some things differ from `bun run`](https://bun.com/docs/compiler/aot). These runtimes are for programs that need the JIT
   or load code at run time.
@@ -147,8 +148,9 @@ bun scripts/slim/repr-pr.ts create --slug feat-repr-prs --title "ci: create repr
 
 [`slim-build.yaml`](.github/workflows/slim-build.yaml) builds four targets on GitHub's free runners: `linux-x64`,
 `linux-arm64`, `darwin-x64`, `darwin-arm64`. macOS is **cross-compiled from Linux** (clang `--target`, Apple's SDK fetched
-at configure time, `ld64.lld`), as upstream does for its own release; a native macOS link is not trimmable. macOS runners
-only measure the baseline sizes.
+at configure time, `ld64.lld`), as upstream does for its own release; a native macOS link is not trimmable. A `cross` job
+builds a full Bun from `bun-v1.5.0-cross` for each target; one linux-x64 host then measures `bun compile --target` and
+`--trim`.
 
 - A `prep` job per host architecture saves one cache of everything the build downloads (dependency sources, WebKit, Node
   headers, the macOS SDK). Caches are only readable from the same ref and the default branch, so `prep` runs on `slim` and
@@ -158,8 +160,8 @@ only measure the baseline sizes.
 - Hosts: `linux-x64` builds on an x64 runner (its binary is run to verify it); `linux-arm64` and both `darwin` targets on
   an arm64 runner (`ubuntu-24.04-arm`: a cheaper minute, and upstream cross-compiles macOS from an aarch64 host too).
 - The Bun that runs the build is the version in `LATEST`, the same as `mise.toml` uses; no workflow writes its own number.
-  The Bun that **cuts** and measures the baselines is official Bun of the version in `package.json`
-  (`.github/scripts/slim/cutter.sh`).
+  The Bun that **cuts** is official Bun of the version in `package.json`
+  (`.github/scripts/slim/cutter.sh`). The baseline uses the linux-x64 `bun-cross` of that run.
 - One ccache per target is restored and saved (`~/.bun/build-cache/ccache`, where `scripts/build` puts it; trimmed to 1500 MB
   before the save).
 - Each target builds **three levels in succession**; before each, the tree is reset to the end of its series
@@ -170,8 +172,9 @@ only measure the baseline sizes.
   2. **alone**, end of B: `MinSizeRel`, `--trimmable=on`, then cut. Shipped as `bun-alone-<target>-v<version>-<N>`.
   3. **slim**, end of C: the same with `--slim=all` and a longer cut list. Shipped as `bun-slim-<target>-v<version>-<N>`. It
      reuses the build directory (and ccache) of alone.
-- A `baseline` job on a host of each target measures `bun compile` and `bun compile --trim`
-  (`scripts/slim/baseline.ts`): AOT only builds for its host. If it fails, the table shows dashes.
+- A `cross` job builds a stock full Bun from `bun-v1.5.0-cross` for each target and ships it as
+  `bun-cross-<target>-v<cross-version>-<N>`. A `baseline` job on `ubuntu-24.04` measures `bun compile --target` and
+  `--trim` (`scripts/slim/baseline.ts`). If it fails, the table shows dashes.
   The size table comes from the artifacts of the run itself.
 - Each shipped binary is verified. Linux binaries are run (smoke test). macOS binaries cannot run on Linux, so they get
   static checks only: Mach-O format and architecture, the minimum macOS version, that nothing is linked outside
@@ -183,7 +186,7 @@ only measure the baseline sizes.
   target).
 - [`slim-packslip.yaml`](.github/workflows/slim-packslip.yaml) signs the release with [packslip](https://packslip.dev/release/v1/)
   (called after the release, or dispatched with a tag) and uploads `packslip.sigstore.json` to it. `artifacts[].size` is the
-  size of each of the eight zips (variant `alone` or `slim`); the extension `github.com/jubr/bun-slim` holds the size of
+  size of each of the twelve zips (variant `alone`, `slim` or `cross`); the extension `github.com/jubr/bun-slim` holds the size of
   upstream Bun for every target a slim was built for, as `bun-upstream-<target>-v<version>-size` (bytes).
 
 Upstream's own [Release workflow](.github/workflows/release.yml) is not reused: it signs, uploads to S3, publishes to npm

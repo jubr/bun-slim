@@ -18,6 +18,7 @@ Read `README.md` for the why. Docs of the result: `docs/slim/bun-standalone.md`,
 
 - `main`: mirror of `oven-sh/bun` `main`. Never patched. Fast-forward only.
 - `bun-vX.Y.Z`: the upstream tag as a branch (today `bun-v1.5.0`), one per release the patch set has sat on. Never patched.
+- `bun-v1.5.0-cross`: oven-sh/bun#50122 head. Full Buns built from it (`bun-cross`) can `compile --target` with AOT. Slim stays on `bun-v1.5.0`.
 - `slim`: default branch. The three series (below) on top of one **upstream tag** (the base). **PR #1**, the permanent draft
   `[latest] bun-vX.Y.Z ← slim: the patch set (permanent draft)` (base = the branch of the tag `slim` sits on, so the diff is exactly
   the patch set), is never closed or replaced; a check (`slim-do-not-merge`) fails on it on purpose. `sync-from-upstream.ts --push`
@@ -127,7 +128,7 @@ Do not push without being asked.
 
 ## CI: `.github/workflows/slim-build.yaml`
 
-Jobs: `prep` -> `plan` -> `build` (matrix of 4) -> `release` (on request).
+Jobs: `prep` -> `plan` -> `build` + `cross` (matrix of 4) + `baseline` -> `release` (on request).
 
 - **prep** (per host arch; the x64 host covers `linux-x64`, the arm64 host `linux-arm64` and both darwin cross targets): installs the
   toolchain, runs `slim/prefetch.sh` (only the build's `dep_fetch*` edges), saves one deps cache.
@@ -166,16 +167,19 @@ Jobs: `prep` -> `plan` -> `build` (matrix of 4) -> `release` (on request).
   release and checks it against `SHASUMS256.txt`; `$BUN_CUTTER` overrides). It is not the Bun in `LATEST`, which runs the build.
   `cut.ts` runs `bun build --compile --target=bun-<target> --compile-executable-path=<runtime> --trim-without=<list>
   --compile-exec-argv=--bun-slim-runtime`, then reads the result back and fails unless every listed feature is removed.
-- **baseline** (matrix of 4, a host of each target: `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-26`, `macos-15-intel`):
-  `scripts/slim/baseline.ts` measures `bun compile hello.ts` and `bun compile --trim hello.ts` with the official Bun
-  -> `sizes-baseline-<target>.json`. AOT only builds for its host. Waited for by `release`, not required.
+- **cross** (same four targets and hosts as `build`): checkout `bun-v1.5.0-cross`, stock `--profile=release --canary=off`,
+  `scripts` `.github/scripts/slim/compile-cross.sh`. Ships `bun-cross-<target>-v<cross-version>-<n>`. linux: run `--version`.
+  darwin: static Mach-O checks.
+- **baseline** (one job, `ubuntu-24.04`): linux-x64 `bun-cross` runs `scripts/slim/baseline.ts --target` for all four
+  archs with `--compile-executable-path` of that target's `bun-cross` -> `sizes-baseline-<target>.json`. Waited for by
+  `release`, not required.
 - **release** (`workflow_dispatch` input `release`): downloads the artifacts, `scripts/slim/markdownify-sizes.ts` writes the release notes (why +
   size table) and rewrites the table between `<!-- slim-sizes:start -->` / `<!-- slim-sizes:end -->` at the top of `README.md`,
   `gh release create bun-slim-v<version>-<n> --latest` (a normal release, not a prerelease), commits the README table to `slim` with `[skip ci]` (the release job runs on `slim`), and when
   `ref` was given closes its release PR (`repr-pr.ts release`).
   The release also has `bun-dist-standalone-slim-sizes.json` (`markdownify-sizes.ts --json`: `{tag, version, n, targets: {<target>: {orig, alone, slim, compile, trim}}}`).
 - **packslip** (`.github/workflows/slim-packslip.yaml`, reusable + dispatchable with `tag`; slim-build calls it after `release`): downloads the
-  eight zips and the sizes json from the release, writes a `release.toml` (platform, variant `alone`|`slim` and `bin` per zip; extension
+  twelve zips and the sizes json from the release, writes a `release.toml` (platform, variant `alone`|`slim`|`cross` and `bin` per zip; extension
   `github.com/jubr/bun-slim` with `"bun-upstream-<target>-v<version>-size" = <orig bytes>` for every target with an orig size), signs with
   `jdx/packslip` (job without `contents: write`), and the next job uploads `packslip.sigstore.json`. `artifacts[].size` is the zip size.
   Only on `slim`, which is where every release runs. Check a manifest locally with a release binary of packslip: `packslip keygen --out k`, then `packslip create ... --manifest
@@ -228,5 +232,5 @@ tree with tracked changes. Compare sizes with `wc -c`. On macOS a native build i
 2. `repr-pr.ts create ... --push` (the release PR), then `gh workflow run slim-build.yaml --ref slim -f ref=<that branch> -f release=true`,
    wait for green. (A push to `slim` starts a build too, unless its last commit says `[skip ci]`; a release of `slim` itself, `ref` empty,
    has no release PR.)
-3. The release is a normal (non-prerelease, `--latest`) release `bun-slim-v<version>-<n>` with eight zips + `SHA256SUMS`; notes carry the explanation and the table.
+3. The release is a normal (non-prerelease, `--latest`) release `bun-slim-v<version>-<n>` with twelve zips + `SHA256SUMS`; notes carry the explanation and the table.
 4. Never merge PR #1 or a release PR on GitHub; a human owns every other merge.

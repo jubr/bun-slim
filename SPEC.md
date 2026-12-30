@@ -131,7 +131,7 @@ T19|x|bump-bun-1-5: branch `bun-v1.5.0-cross` at oven-sh/bun#50122 head|V4,V31
 T20|x|bump-bun-1-5: cross-build full 50122 Buns for 4 archs|V32,I.ci,I.cross
 T21|x|bump-bun-1-5: baseline on linux-x64 host with `--target`, drop native runners|V27,V33,I.baseline
 T22|x|bump-bun-1-5: ship `bun-cross` zips in bun-slim release + packslip + size table|V10,V27,V32,V34,I.rel,I.packslip,I.sizes
-T23|~|bump-bun-1-5: docs, README, `maintaining-slim-patchsets` describe cross Buns|I.docs
+T23|x|bump-bun-1-5: docs, README, `maintaining-slim-patchsets` describe cross Buns|I.docs
 T24|.|bump-bun-1-5: verify 4 cross builds + baseline `--target`|V32,V33,V34
 
 ## §B BUGS

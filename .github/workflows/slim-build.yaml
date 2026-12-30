@@ -2,7 +2,7 @@ name: slim-build
 
 # bun-slim: builds upstream Bun, bun-alone and bun-slim for linux-x64, linux-arm64, darwin-x64 and darwin-arm64 on GitHub's
 # free Linux runners. darwin is cross-compiled from Linux, the way .buildkite/ci.ts builds the release (and a native macOS
-# link is not trimmable); macOS runners only measure the baseline sizes.
+# link is not trimmable). A cross job builds full Buns from bun-v1.5.0-cross; baseline is one linux-x64 host.
 # See README.md ("How it is organised") for why this repo exists and how the branch is built up.
 #
 #   prep   (per host arch)  downloads what the build fetches (dependency sources, WebKit, Node headers, the macOS SDK)
@@ -10,9 +10,10 @@ name: slim-build
 #   plan                    the Bun version and the next free build number N (the names of the artifacts and the tag).
 #   build  (4 in parallel)  restores the prep cache, then builds three levels in succession (see below), verifies the
 #                           two it ships, uploads bun-alone-<target>-v<version>-<N> and bun-slim-<target>-v<version>-<N>.
-#   baseline (4 in parallel, a host of each target)  sizes of `bun compile` and `bun compile --trim` of a one-line program
-#                           with official Bun (scripts/slim/baseline.ts). Only the table needs it: a failure shows dashes.
-#   release                 on request (`release` input): one GitHub release with the eight zips, the sums and
+#   cross    (4 in parallel)  stock full Bun from bun-v1.5.0-cross, uploaded as bun-cross-<target>-v<cross-version>-<N>.
+#   baseline (linux-x64)    sizes of `bun compile --target` and `--trim` of a one-line program
+#                           with the linux-x64 bun-cross (scripts/slim/baseline.ts). Only the table needs it: a failure shows dashes.
+#   release                 on request (`release` input): one GitHub release with the twelve zips, the sums and
 #                           bun-dist-standalone-slim-sizes.json, tagged bun-slim-v<version>-<N>, explanation and size table in
 #                           its notes; the same table goes to the top of README.md (commit with [skip ci]).
 #   packslip                after the release: signs it (slim-packslip.yaml, a reusable workflow).
