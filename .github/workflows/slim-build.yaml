@@ -577,8 +577,8 @@ jobs:
   release:
     name: Release
     # baseline is waited for, not required: without its sizes the table shows dashes.
-    needs: [plan, build, baseline]
-    if: ${{ !cancelled() && needs.build.result == 'success' && inputs.release }}
+    needs: [plan, build, cross, baseline]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.cross.result == 'success' && inputs.release }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

@@ -4,8 +4,8 @@ name: Packslip
 # signs its own: the signing job cannot change the release, the next job uploads only the bundle.
 #
 # What is signed, for the release tag bun-slim-v<version>-<N>:
-#   artifacts   the eight zips (bun-alone-<target>-v<version>-<N>.zip, bun-slim-...). `size` is the size of the zip; the
-#               variant of each is `alone` or `slim`, and each names its executable.
+#   artifacts   the twelve zips (bun-alone-<target>-v<version>-<N>.zip, bun-slim-..., bun-cross-<target>-v<cross>-<N>.zip).
+#               `size` is the size of the zip; the variant of each is `alone`, `slim` or `cross`, and each names its executable.
 #   extensions  the size in bytes of the stripped upstream Bun executable (the stock
 #               release build of the same source, level orig) for every target a slim was built for:
 #                 "bun-upstream-darwin-arm64-v1.4.5-size": 89360943
@@ -37,7 +37,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - name: Download the eight zips and the sizes
+      - name: Download the twelve zips and the sizes
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
@@ -52,6 +52,8 @@ jobs:
             for level in alone slim; do
               test -f "dist/bun-${level}-${target}-v${suffix}.zip"
             done
+            found="$(echo dist/bun-cross-${target}-v*.zip)"
+            test -f "$found"
           done
 
       # The manifest says what the file names cannot: the platform, the variant (alone and slim share one) and the
@@ -84,6 +86,11 @@ jobs:
                 [[ -z "$libc" ]] || printf 'libc = "%s"\n' "$libc"
                 printf 'bin = [{ name = "bun-%s", path = "%s/bun-%s" }]\n' "$level" "$dir" "$level"
               done
+              cross_zip="$(basename "$(echo dist/bun-cross-${target}-v*.zip)")"
+              cross_dir="${cross_zip%.zip}"
+              printf '\n[[artifact]]\npath = "dist/%s.zip"\nvariant = "cross"\nos = "%s"\narch = "%s"\n' "$cross_dir" "$os" "$arch"
+              [[ -z "$libc" ]] || printf 'libc = "%s"\n' "$libc"
+              printf 'bin = [{ name = "bun-cross", path = "%s/bun-cross" }]\n' "$cross_dir"
             done
           } > "$manifest"
           cat "$manifest"

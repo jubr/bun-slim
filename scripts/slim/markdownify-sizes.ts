@@ -59,7 +59,7 @@ const table = [
   ),
 ].join("\n");
 
-const legend = `"Upstream Bun", \`bun-alone\` and \`bun-slim\` are sizes of the runtime itself; "Upstream Bun" is the same source as a stock release build. The \`bun compile\` columns are whole executables of a one-line program, built ahead of time (AOT) by official Bun ${version} on a machine of that target.`;
+const legend = `"Upstream Bun", \`bun-alone\` and \`bun-slim\` are sizes of the runtime itself; "Upstream Bun" is the same source as a stock release build. The \`bun compile\` columns are whole executables of a one-line program, built ahead of time (AOT) by the full Bun of bun-v1.5.0-cross on linux-x64 with \`--target\`.`;
 
 const notes = `bun-slim ${version}, build ${n}: two smaller Bun runtimes for \`bun build --compile --compile-executable-path\`, built from Bun ${version} on GitHub's free Linux runners.
 
@@ -78,7 +78,7 @@ ${legend}
 
 ${table}
 
-Each zip holds one executable (\`bun-alone\` or \`bun-slim\`); \`SHA256SUMS\` lists the sums. darwin builds are cross-compiled from Linux and were only checked statically.
+Each zip holds one executable (\`bun-alone\`, \`bun-slim\` or \`bun-cross\`); \`SHA256SUMS\` lists the sums. darwin builds are cross-compiled from Linux and were only checked statically. \`bun-cross\` is a full Bun from bun-v1.5.0-cross (compile --target with AOT).
 `;
 writeFileSync(need("--notes"), notes);
 
